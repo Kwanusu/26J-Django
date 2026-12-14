@@ -1,0 +1,11 @@
+{% extends 'registration/auth_base.html' %}
+
+{% block title %}Two-factor verification{% endblock %}
+{% block auth_heading %}Two-factor verification{% endblock %}
+
+{% block auth_content %}
+<p class="mb-4 text-sm text-slate-600">Open your authenticator app and enter the 6-digit code for this account.</p>
+{% include 'accounts/includes/form.html' with submit_label='Verify' %}
+{% endblock %}
+
+{% block auth_footer %}<a href="{% url 'login' %}" class="text-blue-600">Back to login</a>{% endblock %}

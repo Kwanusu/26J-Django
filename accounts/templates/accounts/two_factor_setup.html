@@ -1,0 +1,21 @@
+{% extends 'registration/auth_base.html' %}
+
+{% block title %}Two-factor authentication{% endblock %}
+{% block auth_heading %}Two-factor authentication{% endblock %}
+
+{% block auth_content %}
+{% if enabled %}
+<p class="mb-4 text-sm text-slate-600">Two-factor authentication is <strong>enabled</strong> on your account.</p>
+<a href="{% url 'two_factor_disable' %}" class="block w-full rounded-lg border border-red-300 px-4 py-2.5 text-center text-sm font-semibold text-red-700 hover:bg-red-50">Disable 2FA</a>
+{% else %}
+<ol class="mb-4 list-decimal space-y-1 pl-5 text-sm text-slate-600">
+    <li>Scan the QR code with an authenticator app.</li>
+    <li>Enter the 6-digit code it shows to confirm.</li>
+</ol>
+<div class="mx-auto mb-3 w-48">{{ qr_svg|safe }}</div>
+<p class="mb-5 text-center text-xs text-slate-500">Can't scan? Enter this key manually:<br><code class="font-mono text-slate-800">{{ secret }}</code></p>
+{% include 'accounts/includes/form.html' with submit_label='Enable 2FA' %}
+{% endif %}
+{% endblock %}
+
+{% block auth_footer %}<a href="{% url 'profile' %}" class="text-blue-600">Back to profile</a>{% endblock %}

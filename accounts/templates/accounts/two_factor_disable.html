@@ -1,0 +1,11 @@
+{% extends 'registration/auth_base.html' %}
+
+{% block title %}Disable two-factor authentication{% endblock %}
+{% block auth_heading %}Disable two-factor authentication{% endblock %}
+
+{% block auth_content %}
+<p class="mb-4 text-sm text-slate-600">Enter a current code from your authenticator app to confirm.</p>
+{% include 'accounts/includes/form.html' with submit_label='Disable 2FA' %}
+{% endblock %}
+
+{% block auth_footer %}<a href="{% url 'profile' %}" class="text-blue-600">Cancel</a>{% endblock %}

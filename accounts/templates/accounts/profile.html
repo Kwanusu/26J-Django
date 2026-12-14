@@ -8,4 +8,4 @@
 {% include 'accounts/includes/form.html' with submit_label='Save profile' %}
 {% endblock %}
 
-{% block auth_footer %}<a href="{% url 'password_change' %}" class="text-blue-600">Change password</a>{% endblock %}
+{% block auth_footer %}<a href="{% url 'password_change' %}" class="text-blue-600">Change password</a> &middot; <a href="{% url 'two_factor_setup' %}" class="text-blue-600">Two-factor authentication ({% if user.profile.two_factor_enabled %}on{% else %}off{% endif %})</a>{% endblock %}

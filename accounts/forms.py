@@ -75,3 +75,18 @@ class ProfileForm(forms.ModelForm):
         if commit:
             user.save()
         return profile
+
+
+class OTPForm(forms.Form):
+    """Six-digit code from the authenticator app."""
+
+    code = forms.CharField(
+        label="Authentication code",
+        max_length=8,
+        widget=forms.TextInput(attrs={
+            "autofocus": True,
+            "autocomplete": "one-time-code",
+            "inputmode": "numeric",
+            "placeholder": "123456",
+        }),
+    )
