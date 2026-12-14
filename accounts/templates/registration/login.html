@@ -11,6 +11,7 @@
         {{ form.as_p }}
         <input type="hidden" name="next" value="{{ next }}">
         <button type="submit" class="w-full rounded-md bg-indigo-600 py-3 text-white hover:bg-indigo-700">Log in</button>
+        <p class="text-center text-sm"><a href="{% url 'password_reset' %}" class="text-indigo-600">Forgot your password?</a></p>
     </form>
 </div>
 {% endblock %}
