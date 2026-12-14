@@ -2,6 +2,24 @@ from django.conf import settings
 from django.db import models
 
 
+class Role(models.TextChoices):
+    ADMIN = "admin", "Admin"
+    EDITOR = "editor", "Editor"
+    AUTHOR = "author", "Author"
+    VIEWER = "viewer", "Viewer"
+
+
+# Django groups that each role belongs to. The DRF permission classes in
+# blogs/views.py check these group names, so roles are mirrored onto them.
+ROLE_GROUPS = {
+    Role.ADMIN: ("Editor",),
+    Role.EDITOR: ("Editor",),
+    Role.AUTHOR: ("Author",),
+    Role.VIEWER: ("Viewer",),
+}
+MANAGED_GROUPS = ("Editor", "Author", "Viewer")
+
+
 class Profile(models.Model):
     """Extra data attached to the built-in User (one-to-one).
 
@@ -14,6 +32,7 @@ class Profile(models.Model):
         on_delete=models.CASCADE,
         related_name="profile",
     )
+    role = models.CharField(max_length=10, choices=Role.choices, default=Role.VIEWER)
     bio = models.TextField(blank=True)
     phone = models.CharField(max_length=20, blank=True)
     two_factor_enabled = models.BooleanField(default=False)
@@ -22,3 +41,15 @@ class Profile(models.Model):
 
     def __str__(self):
         return f"Profile of {self.user.get_username()}"
+
+    def has_role(self, *roles):
+        """True if the user's role is one of `roles` (superusers pass everything)."""
+        return self.user.is_superuser or self.role in roles
+
+    @property
+    def is_admin(self):
+        return self.has_role(Role.ADMIN)
+
+    @property
+    def can_write_any_article(self):
+        return self.has_role(Role.ADMIN, Role.EDITOR)
