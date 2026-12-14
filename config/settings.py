@@ -57,6 +57,7 @@ MIDDLEWARE = [
     'django.contrib.auth.middleware.AuthenticationMiddleware',
     'django.contrib.messages.middleware.MessageMiddleware',
     'allauth.account.middleware.AccountMiddleware',
+    'accounts.middleware.RoleAccessMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
 ]
 
@@ -148,6 +149,13 @@ SOCIALACCOUNT_PROVIDERS = {
 LOGIN_URL = 'login'
 LOGIN_REDIRECT_URL = 'home'
 LOGOUT_REDIRECT_URL = 'home'
+
+# URL prefixes that need a role, enforced by accounts.middleware.RoleAccessMiddleware.
+# The longest matching prefix wins.
+ROLE_PROTECTED_PATHS = {
+    '/accounts/users/': ('admin',),
+    '/blogs/add/': ('admin', 'editor', 'author'),
+}
 
 REST_FRAMEWORK = {
     "DEFAULT_PAGINATION_CLASS": "rest_framework.pagination.PageNumberPagination",
