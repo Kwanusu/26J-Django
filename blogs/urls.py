@@ -1,0 +1,27 @@
+from django.urls import path, include
+from . import views
+# from .views import BlogListCreateAPIView, BlogDetailAPIView, AuthorListAPIView
+from .views import BlogViewSet, AuthorViewSet
+from rest_framework.routers import DefaultRouter
+from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView
+
+
+router = DefaultRouter()
+router.register(r'blogs', BlogViewSet, basename='blogs')
+router.register(r'authors', AuthorViewSet, basename='authors')
+
+
+urlpatterns = [
+    path('v1/', include(router.urls)),
+    path("", views.home, name="home"),
+    path('about/', views.about, name='about'),
+    path('contact/', views.contact, name='contact'),
+    path('counter/', views.counter, name='counter'),
+    path('subscribe/', views.subscribe, name='subscribe'),
+    path("api/schema/", SpectacularAPIView.as_view(), name="schema"),
+    path('api/schema/swagger-ui/', SpectacularSwaggerView.as_view(url_name='schema'), name='swagger-ui'),
+    path("api/docs/", SpectacularSwaggerView.as_view(url_name="schema"), name="swagger-ui"),
+    # path('blogs/', BlogListCreateAPIView.as_view(), name='blog-list-create'),
+    # path('blogs/<int:pk>/', BlogDetailAPIView.as_view(), name='blog-detail'),
+    # path('authors/', AuthorListAPIView.as_view(), name='author-list'),
+]

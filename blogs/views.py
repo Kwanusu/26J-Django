@@ -1,0 +1,312 @@
+from django.shortcuts import render, redirect
+from django.http import HttpResponse
+from django.utils import timezone
+import datetime
+from .models import Article, Food, Author
+from django.db.models import Sum
+from .forms import BlogForm
+from rest_framework import viewsets, permissions
+from rest_framework.views import APIView 
+from rest_framework.response import Response
+from .serializers import AuthorSerializer, ArticleSerializer
+from drf_spectacular.utils import extend_schema, extend_schema_view, OpenApiParameter
+from rest_framework import status, exceptions
+from django.db import IntegrityError
+from rest_framework.pagination import PageNumberPagination
+
+
+# Create your views here.
+
+class StandardPagination(PageNumberPagination):
+    """Allow clients to pass ?page_size= up to `max_page_size`"""
+    page_size = 10
+    page_size_query_param = "page_size"
+    max_page_size = 50
+
+def user_in_group(user, group_name):
+    """"Helper function to check whether an authenticated user belongs to a django group"""
+    return bool(
+        user
+        and user.is_authenticated
+        and user.groups.filter(name=group_name).exists()
+    )
+    
+class ArticlePermission(permissions.BasePermission):
+    """
+    Role-Based Access Control for Article endpoints:
+    - Anonymous / anyone: read-only (GET, HEAD, OPTIONS) on public endpoints.
+    - 'Editor' group or staff (is_staff): full read/write/delete access.
+    - 'Author' group: can create articles; can edit/delete only their own articles.
+    - 'Viewer' group (or other authenticated users): read-only access.
+    """
+    def has_permission(self, request, view):
+        if request.method in permissions.SAFE_METHODS:
+            return True
+        
+        user = request.user
+        if not user or not user.is_authenticated:   
+            return False  
+        
+        if user.is_staff or user_in_group(user, "Editor"):
+            return True
+        
+        if user_in_group(user, "Author"):
+            return view.action in { "create", "update", "partial_update", "destroy"} 
+        return False  
+    
+    def has_object_permission(self, request, view, obj):
+        # Read-only requests on a specific object are allowed.
+        if request.method in permissions.SAFE_METHODS:
+            return True
+
+        user = request.user
+        if not user or not user.is_authenticated:
+            return False
+
+        # Staff/Admins and Editors can modify or delete any article.
+        if user.is_staff or user_in_group(user, "Editor"):
+            return True
+
+        # Authors can modify/delete only articles they own.
+        # Adjust this lookup if your Author model links to User differently (e.g. obj.author.user).
+        if user_in_group(user, "Author"):
+            author_user = getattr(obj.author, "user", None)
+            return author_user == user
+
+        return False
+
+
+class StaffOrReadOnlyPermission(permissions.BasePermission):
+    """Allow read-only access to anyone, but restrict writes to staff or Editors."""
+
+    def has_permission(self, request, view):
+        if request.method in permissions.SAFE_METHODS:
+            return True
+        user = request.user
+        return bool(
+            user
+            and user.is_authenticated
+            and (user.is_staff or user_in_group(user, "Editor"))
+        )    
+
+def home(request):
+    """Homepage: proves the request -> URL -> View -> response cycle works.
+    """
+    articles = Article.objects.filter(is_published=True).order_by('-published_on')
+    context = {
+        'articles': articles
+    }
+    return render(request, 'home.html', context)
+
+def about(request):
+    return render(request, 'about.html')
+
+def contact(request):
+    
+    submitted_name = None
+    
+    if request.method == 'POST':
+        submitted_name = request.POST.get('name', '').strip()
+        email = request.POST.get('email', '').strip()
+        message = request.POST.get('message', '').strip()
+        
+        if submitted_name and email and message:
+            confirmation = f"Thank you, {submitted_name}. Your message has been received "
+        else:
+            confirmation = "Please fill in your name, email and message before submitting." 
+    else: 
+        confirmation = None           
+    context = {
+        'Message':"Welcome to our blogs app. Need assistance? Please reach us on +254725439354",
+        'fruits': ['avocados', 'peach', 'pears', 'pineapple'],
+        'confirmation': confirmation,
+        'submitted_name': submitted_name,
+        'date_of_birth': datetime.date(2026, 10, 25),
+        'today_date': timezone.now()
+        }
+    
+    
+    
+    
+    return render (request, 'contact.html', context)
+
+def counter(request):
+    """
+    Display today's food items, total calories and create food items
+    """
+    today = timezone.localdate()
+    
+    if request.method == "POST":
+        name = request.POST.get("name", "").strip()
+        calories_count = request.POST.get("calories", "").strip()
+        
+        try:
+            calories = int(calories_count)
+        except ValueError:
+            calories = 0
+            
+        if name and calories > 0:
+            Food.objects.create(
+                name=name,
+                calories=calories,
+                consumed_on=today,
+            )
+        return redirect('counter')  
+    items = Food.objects.filter(consumed_on=today) 
+    qs = Food.objects.filter(consumed_on=today) 
+    print(qs.query)
+    total_calories = items.aggregate(total=Sum('calories'))["total"] or 0
+    
+    context = {
+        "items": items,
+        "total_calories": total_calories,
+        "today": today
+    } 
+            
+    return render(request, 'calories.html', context)  
+
+from django.contrib import messages
+from .models import Subscriber
+
+def subscribe(request):
+  if request.method == 'POST':
+    email = request.POST['email']
+    if Subscriber.objects.filter(email=email).exists():
+      messages.error(request, 'You are already subscribed.')
+    else:
+      subscriber = Subscriber(email=email)
+      subscriber.save()
+      messages.success(request, 'Thank you for subscribing!')
+      return redirect('subscribe')
+  return render(request, 'subscribe.html')    
+
+
+
+def add_blog(request):
+     if request.method == 'POST':
+          form = BlogForm(request.POST)
+          if form.is_valid():
+                blog = form.save()
+                return redirect('home')
+     else:
+          form = BlogForm()
+     return render(request, 'add_blog.html', {'form': form})  
+ 
+ 
+# class BlogListCreateAPIView(APIView):
+#     def get(self, request):
+#         blogs = Article.objects.select_related('author').all()
+#         serializers = ArticleSerializer(blogs, many=True)
+#         return Response(serializers.data)
+#     def post(self, request):
+#         serializer = ArticleSerializer(data=request.data)
+#         if serializer.is_valid():
+#             try:
+#                 serializer.save()
+#                 return Response(serializer.data, status=status.HTTP_201_CREATED)
+#             except IntegrityError:
+#                 return Response({"detail": "Invalid data."}, status=status.HTTP_409_CONFLICT)
+#         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+# class BlogDetailAPIView(APIView):
+#     def get_object(self, pk):
+#         try:
+#             return Article.objects.get(pk=pk)
+#         except Article.DoesNotExist:
+#             raise exceptions.NotFound(f"Blog with ID {pk} not found.")
+
+#     def get(self, request, pk):
+#         blog = self.get_object(pk)
+#         serializer = ArticleSerializer(blog)
+#         return Response(serializer.data)
+
+#     def put(self, request, pk):
+#         blog = self.get_object(pk)
+#         serializer = ArticleSerializer(blog, data=request.data)
+#         if serializer.is_valid():
+#             try:
+#                 serializer.save()
+#                 return Response(serializer.data)
+#             except IntegrityError:
+#                 return Response({"detail": "Invalid data."}, status=status.HTTP_409_CONFLICT)
+#         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+#     def delete(self, request, pk):
+#         blog = self.get_object(pk)
+#         blog.delete()
+#         return Response(status=status.HTTP_204_NO_CONTENT)
+
+# class AuthorListAPIView(APIView):
+#     def get(self, request):
+#         authors = Author.objects.all()
+#         serializer = AuthorSerializer(authors, many=True)
+#         return Response(serializer.data)
+
+PAGINATION_PARAMS = [
+    OpenApiParameter("page", int, description="Page number."),
+    OpenApiParameter("page_size", int, description="Items per page (default 10, max 50)."),
+]
+
+
+@extend_schema_view(
+    list=extend_schema(
+        summary="List blogs",
+        description="Paginated list of articles. Public: no authentication required.",
+        parameters=PAGINATION_PARAMS,
+    ),
+    retrieve=extend_schema(summary="Retrieve a blog", description="Get a single article by ID. Public."),
+    create=extend_schema(
+        summary="Create a blog",
+        description="Requires an authenticated user in the **Author** or **Editor** group, or staff. "
+                    "If the user has an Author profile, it is set as the article's author.",
+    ),
+    update=extend_schema(
+        summary="Replace a blog",
+        description="Editors/staff can update any article; Authors only their own.",
+    ),
+    partial_update=extend_schema(
+        summary="Partially update a blog",
+        description="Editors/staff can update any article; Authors only their own.",
+    ),
+    destroy=extend_schema(
+        summary="Delete a blog",
+        description="Editors/staff can delete any article; Authors only their own.",
+    ),
+)
+@extend_schema(tags=["Blogs"])
+class BlogViewSet(viewsets.ModelViewSet):
+    """
+    A viewset that automatically provides `list`, `create`, `retrieve`,
+    `update` and `destroy` actions for Blogs.
+    """
+    queryset = Article.objects.select_related('author').all()
+    serializer_class = ArticleSerializer
+    permission_classes = [ArticlePermission]
+    pagination_class = StandardPagination
+    
+    def perform_create(self, serializer):
+        author_profile = Author.objects.filter(user=self.request.user).first()
+        if author_profile:
+            serializer.save(author=author_profile)
+        else:
+            serializer.save()    
+
+
+@extend_schema_view(
+    list=extend_schema(
+        summary="List authors",
+        description="Paginated list of authors. Public.",
+        parameters=PAGINATION_PARAMS,
+    ),
+    retrieve=extend_schema(summary="Retrieve an author", description="Get a single author by ID. Public."),
+    create=extend_schema(summary="Create an author", description="Staff or **Editor** group only."),
+    update=extend_schema(summary="Replace an author", description="Staff or **Editor** group only."),
+    partial_update=extend_schema(summary="Partially update an author", description="Staff or **Editor** group only."),
+    destroy=extend_schema(summary="Delete an author", description="Staff or **Editor** group only."),
+)
+@extend_schema(tags=["Authors"])
+class AuthorViewSet(viewsets.ModelViewSet):
+    queryset = Author.objects.all()    
+    serializer_class = AuthorSerializer
+    permission_classes = [StaffOrReadOnlyPermission]
+    pagination_class = StandardPagination
