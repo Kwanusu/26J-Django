@@ -14,9 +14,11 @@
     <main>
         {% include "navbar.html" %}
         {% if messages %}
-        <ul class="messages">
-            {% for message in messages %}<li class="{{ message.tags }}">{{ message }}</li>{% endfor %}
-        </ul>
+        <div class="mx-auto mt-4 max-w-2xl space-y-2 px-4">
+            {% for message in messages %}
+            <div class="rounded-lg border px-4 py-3 text-sm {% if message.tags == 'error' %}border-red-300 bg-red-50 text-red-700{% else %}border-green-300 bg-green-50 text-green-800{% endif %}" role="alert">{{ message }}</div>
+            {% endfor %}
+        </div>
         {% endif %}
         {% block content %}
         {% endblock %}
