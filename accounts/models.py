@@ -37,6 +37,7 @@ class Profile(models.Model):
     phone = models.CharField(max_length=20, blank=True)
     two_factor_enabled = models.BooleanField(default=False)
     totp_secret = models.CharField(max_length=64, blank=True)
+    last_seen = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     def __str__(self):

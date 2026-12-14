@@ -1,7 +1,12 @@
+from datetime import timedelta
+
 from django.conf import settings
 from django.contrib.auth.views import redirect_to_login
+from django.db.models import Q
 from django.shortcuts import render
+from django.utils import timezone
 
+from .models import Profile
 from .permissions import user_has_role
 
 
@@ -34,3 +39,24 @@ class RoleAccessMiddleware:
         rules = getattr(settings, "ROLE_PROTECTED_PATHS", {})
         matches = [prefix for prefix in rules if path.startswith(prefix)]
         return rules[max(matches, key=len)] if matches else None
+
+
+class LastSeenMiddleware:
+    """Stamp Profile.last_seen for logged-in users, at most once per interval.
+
+    The throttle keeps this to roughly one extra UPDATE per user every
+    LAST_SEEN_INTERVAL seconds instead of one per request.
+    """
+
+    def __init__(self, get_response):
+        self.get_response = get_response
+
+    def __call__(self, request):
+        user = getattr(request, "user", None)
+        if user is not None and user.is_authenticated:
+            interval = getattr(settings, "LAST_SEEN_INTERVAL", 300)
+            cutoff = timezone.now() - timedelta(seconds=interval)
+            Profile.objects.filter(user=user).filter(
+                Q(last_seen__isnull=True) | Q(last_seen__lt=cutoff)
+            ).update(last_seen=timezone.now())
+        return self.get_response(request)

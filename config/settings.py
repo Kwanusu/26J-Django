@@ -58,6 +58,7 @@ MIDDLEWARE = [
     'django.contrib.messages.middleware.MessageMiddleware',
     'allauth.account.middleware.AccountMiddleware',
     'accounts.middleware.RoleAccessMiddleware',
+    'accounts.middleware.LastSeenMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
 ]
 
@@ -157,6 +158,9 @@ ROLE_PROTECTED_PATHS = {
     '/blogs/add/': ('admin', 'editor', 'author'),
     '/dashboard/': ('admin', 'editor', 'author', 'viewer'),
 }
+
+# Seconds between Profile.last_seen updates (see accounts.middleware.LastSeenMiddleware).
+LAST_SEEN_INTERVAL = 300
 
 REST_FRAMEWORK = {
     "DEFAULT_PAGINATION_CLASS": "rest_framework.pagination.PageNumberPagination",

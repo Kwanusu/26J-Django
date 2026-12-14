@@ -11,6 +11,7 @@ class ProfileInline(admin.StackedInline):
     model = Profile
     can_delete = False
     exclude = ("totp_secret",)   # never display the secret
+    readonly_fields = ("last_seen",)
 
 
 class UserWithProfileAdmin(UserAdmin):
