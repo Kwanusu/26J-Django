@@ -1,3 +1,4 @@
+{% load role_tags %}
 <nav>
     <ul>
         <li><a href="{% url 'home' %}">Home</a></li>
@@ -6,7 +7,12 @@
         <li><a href="{% url 'counter' %}">Calories</a></li>
         <li><a href="{% url 'subscribe' %}">Subscribe</a></li>
         <li><a href="{% url 'blogs-list' %}">Blogs</a></li>
+        {% if user|has_role:"admin,editor,author" %}
         <li><a href="{% url 'add_blog' %}">Add Blog</a></li>
+        {% endif %}
+        {% if user|has_role:"admin" %}
+        <li><a href="{% url 'user_list' %}">Manage roles</a></li>
+        {% endif %}
         {% if user.is_authenticated %}
         <li><a href="{% url 'profile' %}">{{ user.username }}</a></li>
         <li>

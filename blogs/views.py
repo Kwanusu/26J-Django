@@ -1,5 +1,6 @@
 from django.shortcuts import render, redirect
-from django.contrib.auth.decorators import login_required
+from accounts.decorators import role_required
+from accounts.models import Role
 from django.http import HttpResponse
 from django.utils import timezone
 import datetime
@@ -183,7 +184,7 @@ def subscribe(request):
 
 
 
-@login_required
+@role_required(Role.ADMIN, Role.EDITOR, Role.AUTHOR)
 def add_blog(request):
      if request.method == 'POST':
           form = BlogForm(request.POST)

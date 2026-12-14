@@ -3,11 +3,11 @@ from django.contrib import messages
 from django.contrib.auth import get_user_model, login
 from django.contrib.auth import views as auth_views
 from django.contrib.auth.decorators import login_required
-from django.core.exceptions import PermissionDenied
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
 
 from . import twofactor
+from .decorators import role_required
 from .forms import LoginForm, OTPForm, ProfileForm, RegisterForm, RoleForm
 from .models import Profile, Role
 
@@ -157,11 +157,9 @@ def two_factor_disable(request):
 
 # --- Role management (admins only) -----------------------------------------
 
-@login_required
+@role_required(Role.ADMIN)
 def user_list(request):
     """List every user with a control to change their role."""
-    if not request.user.profile.is_admin:
-        raise PermissionDenied
     profiles = Profile.objects.select_related('user').order_by('user__username')
     return render(request, 'accounts/user_list.html', {
         'profiles': profiles,
@@ -169,11 +167,9 @@ def user_list(request):
     })
 
 
-@login_required
+@role_required(Role.ADMIN)
 @require_POST
 def user_role_update(request, pk):
-    if not request.user.profile.is_admin:
-        raise PermissionDenied
     target = get_object_or_404(Profile.objects.select_related('user'), user_id=pk)
     form = RoleForm(request.POST, instance=target)
     if form.is_valid():
