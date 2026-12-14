@@ -6,7 +6,7 @@ from accounts.decorators import role_required
 from accounts.models import Role
 from accounts.permissions import user_has_role
 from django.contrib.auth.views import redirect_to_login
-from django.http import HttpResponse, HttpResponseBadRequest
+from django.http import Http404, HttpResponse, HttpResponseBadRequest
 from django.urls import reverse
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.utils import timezone
@@ -114,6 +114,28 @@ def home(request):
         'next': request.get_full_path(),
     }
     return render(request, 'home.html', context)
+
+def article_detail(request, pk):
+    """Full article with the same like/rating icons as the home cards.
+
+    Drafts are only visible to people who may edit them (preview).
+    """
+    article = get_object_or_404(with_engagement(Article.objects.select_related('author')), pk=pk)
+    is_preview = not article.is_published
+    if is_preview and not (request.user.is_authenticated and can_edit_article(request.user, article)):
+        raise Http404
+    article = attach_user_state([article], request.user)[0]
+    more = Article.objects.filter(is_published=True).exclude(pk=pk).select_related('author').order_by('-published_on', '-id')[:3]
+    return render(request, 'article_detail.html', {
+        'article': article,
+        'is_preview': is_preview,
+        'can_edit': request.user.is_authenticated and can_edit_article(request.user, article),
+        'reading_minutes': max(1, round(len(article.body.split()) / 200)),
+        'more_articles': more,
+        'star_values': STAR_VALUES,
+        'next': request.get_full_path(),
+    })
+
 
 def about(request):
     return render(request, 'about.html')

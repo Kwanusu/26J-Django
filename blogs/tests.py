@@ -157,3 +157,50 @@ class LikeAndRatingTests(TestCase):
         self.assertIn('aria-pressed="true"', html)
         response = self.client.post(self.like, {"next": "https://evil.example/"})
         self.assertRedirects(response, reverse("home"))
+
+
+class ArticleDetailTests(TestCase):
+    def setUp(self):
+        self.writer = User.objects.create_user("writer", "w@example.com", "S3cure-pass-phrase!")
+        self.writer.profile.role = Role.AUTHOR
+        self.writer.profile.save()
+        self.author = Author.objects.create(user=self.writer, first_name="Wanjiru", last_name="K", email="w@example.com")
+        body = "First paragraph.\n\nSecond paragraph with <b>tags</b>. " + "word " * 450
+        self.article = Article.objects.create(title="Long read", body=body, author=self.author, is_published=True)
+        self.draft = Article.objects.create(title="Secret draft", body="hidden", author=self.author)
+
+    def test_shows_full_text_escaped_with_meta_and_icons(self):
+        response = self.client.get(reverse("article_detail", args=[self.article.pk]))
+        self.assertContains(response, "Long read")
+        self.assertContains(response, "Second paragraph with &lt;b&gt;tags&lt;/b&gt;")   # escaped, full body
+        self.assertContains(response, "Wanjiru K")
+        self.assertContains(response, "2 min read")
+        self.assertContains(response, reverse("like_article", args=[self.article.pk]))
+        self.assertContains(response, reverse("rate_article", args=[self.article.pk]))
+        self.assertContains(response, "Log in</a> to like or rate")
+
+    def test_like_and_rate_from_detail_page_return_to_it(self):
+        self.client.force_login(self.writer)
+        url = reverse("article_detail", args=[self.article.pk])
+        response = self.client.post(reverse("like_article", args=[self.article.pk]), {"next": url})
+        self.assertRedirects(response, url)
+        page = self.client.get(url)
+        self.assertEqual(page.context["article"].like_count, 1)
+        self.assertTrue(page.context["article"].liked)
+
+    def test_drafts_are_hidden_except_from_editors_and_owner(self):
+        url = reverse("article_detail", args=[self.draft.pk])
+        self.assertEqual(self.client.get(url).status_code, 404)
+        other = User.objects.create_user("other", "o@example.com", "S3cure-pass-phrase!")
+        self.client.force_login(other)
+        self.assertEqual(self.client.get(url).status_code, 404)
+        self.client.force_login(self.writer)
+        response = self.client.get(url)
+        self.assertContains(response, "Draft preview")
+        self.assertNotContains(response, reverse("like_article", args=[self.draft.pk]))
+
+    def test_home_cards_link_to_the_detail_page(self):
+        self.assertContains(self.client.get(reverse("home")), reverse("article_detail", args=[self.article.pk]))
+
+    def test_missing_article_is_404(self):
+        self.assertEqual(self.client.get(reverse("article_detail", args=[99999])).status_code, 404)

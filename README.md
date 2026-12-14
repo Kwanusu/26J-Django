@@ -29,6 +29,7 @@ same order.
 | 19 | Engagement: likes and 1-5 star ratings (unique per user, fetch-enhanced icons, API counts) | `blogs/engagement.py`, `includes/engagement.html`, `Like`/`Rating` |
 | 20 | Image uploads on Cloudinary: profile photo and article cover image | `config/images.py`, `Profile.avatar`, `Article.image` |
 | 21 | Custom admin dashboard (`/manage/`) for the admin role; Django admin restricted to superusers; custom password-reset templates | `console/`, `accounts/admin_site.py`, `accounts/templates/accounts/password/` |
+| 22 | Article detail page (full text, cover image, like and star icons, draft preview) | `blogs/views.py::article_detail`, `blogs/templates/article_detail.html` |
 
 ## Setup
 
