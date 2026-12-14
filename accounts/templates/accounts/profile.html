@@ -1,0 +1,17 @@
+{% extends 'base.html' %}
+
+{% block title %}My profile{% endblock %}
+
+{% block content %}
+<div class="mx-auto max-w-md px-4 py-12">
+    <h2 class="mb-6 text-center text-3xl font-bold">My profile</h2>
+    <p class="mb-4 text-sm">Username: <strong>{{ user.username }}</strong></p>
+
+    <form method="post" class="space-y-4">
+        {% csrf_token %}
+        {{ form.as_p }}
+        <button type="submit" class="w-full rounded-md bg-indigo-600 py-3 text-white hover:bg-indigo-700">Save</button>
+    </form>
+    <p class="mt-4 text-center text-sm"><a href="{% url 'password_change' %}" class="text-indigo-600">Change password</a></p>
+</div>
+{% endblock %}
