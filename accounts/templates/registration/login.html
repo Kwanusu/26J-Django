@@ -4,7 +4,7 @@
 {% block auth_heading %}Log in{% endblock %}
 
 {% block auth_content %}
-{% include 'accounts/includes/form.html' with submit_label='Log in' %}
+{% include 'accounts/includes/form.html' with submit_label='Log in' show_forgot_link=True %}
 
 <div class="my-5 flex items-center gap-3 text-xs uppercase tracking-wide text-slate-400">
     <span class="h-px flex-1 bg-slate-200"></span>or<span class="h-px flex-1 bg-slate-200"></span>

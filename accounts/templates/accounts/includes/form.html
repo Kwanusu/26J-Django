@@ -1,5 +1,5 @@
 {# Renders a form with labels and inline errors. Usage: {% include 'accounts/includes/form.html' with submit_label='Save' %} #}
-<form method="post" class="auth-form space-y-5" novalidate>
+<form method="post" class="auth-form space-y-5" novalidate{% if form.is_multipart %} enctype="multipart/form-data"{% endif %}>
     {% csrf_token %}
     {% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
 
@@ -11,7 +11,12 @@
 
     {% for field in form %}
     <div>
-        <label for="{{ field.id_for_label }}" class="mb-1.5 block text-sm font-semibold text-slate-700">{{ field.label }}</label>
+        <div class="mb-1.5 flex items-center justify-between">
+            <label for="{{ field.id_for_label }}" class="block text-sm font-semibold text-slate-700">{{ field.label }}</label>
+            {% if show_forgot_link and field.name == 'password' %}
+            <a href="{% url 'password_reset' %}" class="text-xs font-medium text-indigo-600 hover:text-indigo-700">Forgot password?</a>
+            {% endif %}
+        </div>
         {{ field }}
         {% if field.help_text %}<div class="mt-1 text-xs text-slate-500">{{ field.help_text|safe }}</div>{% endif %}
         {% for error in field.errors %}<p class="mt-1.5 text-xs font-medium text-red-600">{{ error }}</p>{% endfor %}
