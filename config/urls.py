@@ -15,12 +15,18 @@ Including another URLconf
     2. Add a URL to urlpatterns:  path('blog/', include('blog.urls'))
 """
 from django.contrib import admin
+from allauth.urls import build_provider_urlpatterns
 from django.urls import path, include
 
 urlpatterns = [
     path('admin/', admin.site.urls),
-    path('social/', include('allauth.urls')),
     path('accounts/', include('accounts.urls')),
+    # Google (and other provider) OAuth endpoints live under /accounts/ so the
+    # callback is /accounts/google/login/callback/ (the URI registered with Google).
+    path('accounts/', include(build_provider_urlpatterns())),
+    path('accounts/', include('allauth.socialaccount.urls')),
+    # allauth's own account pages, only needed so its internal URL names resolve.
+    path('social/', include('allauth.account.urls')),
     path('', include('blogs.urls')),
 ]
 

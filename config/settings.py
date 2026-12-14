@@ -138,9 +138,9 @@ AUTHENTICATION_BACKENDS = [
     'allauth.account.auth_backends.AuthenticationBackend',
 ]
 
-# Social login (Google) via django-allauth, mounted under /social/.
+# Social login (Google) via django-allauth; endpoints are under /accounts/google/.
 # Create OAuth credentials at https://console.cloud.google.com/apis/credentials
-# and add http://127.0.0.1:8000/social/google/login/callback/ as a redirect URI.
+# and add http://127.0.0.1:8000/accounts/google/login/callback/ as a redirect URI.
 SITE_ID = 1
 ACCOUNT_EMAIL_VERIFICATION = 'none'
 ACCOUNT_DEFAULT_HTTP_PROTOCOL = 'https' if SITE_USES_HTTPS else 'http'

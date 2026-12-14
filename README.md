@@ -21,7 +21,7 @@ same order.
 | 11 | Authentication: built-in login, registration, logout, password reset | `accounts/urls.py`, `accounts/templates/registration/` |
 | 12 | Extending the user (Profile), custom form and email-or-username backend | `accounts/models.py`, `accounts/forms.py`, `accounts/backends.py` |
 | 13 | Shared auth templates (`auth_base.html`, form partial) | `accounts/templates/` |
-| 14 | Google social login (django-allauth) | `SOCIALACCOUNT_PROVIDERS`, `/social/` |
+| 14 | Google social login (django-allauth) | `SOCIALACCOUNT_PROVIDERS`, `/accounts/google/` |
 | 15 | Two-factor authentication (TOTP) | `accounts/twofactor.py`, `/accounts/2fa/setup/` |
 | 16 | RBAC: roles, role form, decorators, template filter | `docs/rbac.md`, `accounts/decorators.py`, `accounts/templatetags/` |
 | 17 | Custom middleware and signals (role rules, audit log, last seen, publish emails) | `accounts/middleware.py`, `accounts/signals.py`, `blogs/signals.py` |
@@ -79,7 +79,7 @@ then use `/accounts/users/`.
 - `/` â€“ home, `/about/`, `/contact/`, `/counter/`, `/subscribe/`
 - `/accounts/login/`, `/accounts/register/`, `/accounts/profile/`, `/accounts/2fa/setup/`
 - `/accounts/users/` – manage roles (admin only), `/dashboard/` – role-aware article list
-- `/social/google/login/` – Google sign-in (redirect URI: `/social/google/login/callback/`)
+- `/accounts/google/login/` – Google sign-in (redirect URI: `/accounts/google/login/callback/`)
 - `/v1/blogs/`, `/v1/authors/` â€“ REST API
 - `/api/docs/` â€“ Swagger UI
 - `/admin/` â€“ Django admin
