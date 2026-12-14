@@ -53,3 +53,29 @@ class Profile(models.Model):
     @property
     def can_write_any_article(self):
         return self.has_role(Role.ADMIN, Role.EDITOR)
+
+
+class AuditLog(models.Model):
+    """Security-relevant events, written by the signal receivers in signals.py."""
+
+    class Event(models.TextChoices):
+        LOGIN = "login", "Login"
+        LOGOUT = "logout", "Logout"
+        LOGIN_FAILED = "login_failed", "Login failed"
+        ROLE_CHANGED = "role_changed", "Role changed"
+
+    event = models.CharField(max_length=20, choices=Event.choices)
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
+        related_name="audit_logs",
+    )
+    username = models.CharField(max_length=150, blank=True)
+    ip_address = models.GenericIPAddressField(null=True, blank=True)
+    detail = models.CharField(max_length=255, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return f"{self.get_event_display()} - {self.username or 'anonymous'} @ {self.created_at:%Y-%m-%d %H:%M}"
