@@ -1,4 +1,5 @@
 from django.conf import settings
+from cloudinary.models import CloudinaryField
 from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 from django.utils import timezone
@@ -27,9 +28,25 @@ class Article(models.Model):
     author = models.ForeignKey(Author, on_delete=models.CASCADE)
     published_on = models.DateField(auto_now_add=True)
     is_published = models.BooleanField(default=False)
-    
+    image = CloudinaryField("image", folder="blogs/articles", null=True, blank=True)
+
     def __str__(self):
-        return self.title    
+        return self.title
+
+    def _has_image(self):
+        # An un-saved upload (UploadedFile) has no Cloudinary URL yet.
+        return hasattr(self.image, "build_url")
+
+    @property
+    def image_url(self):
+        """Cover image cropped to 16:9 (served from Cloudinary), or None."""
+        return self.image.build_url(width=800, height=450, crop="fill", gravity="auto",
+                                    fetch_format="auto", quality="auto") if self._has_image() else None
+
+    @property
+    def thumb_url(self):
+        return self.image.build_url(width=96, height=64, crop="fill", gravity="auto",
+                                    fetch_format="auto", quality="auto") if self._has_image() else None
     
     
 class Like(models.Model):

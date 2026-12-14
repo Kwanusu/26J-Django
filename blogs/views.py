@@ -222,7 +222,7 @@ def can_edit_article(user, article):
 @role_required(Role.ADMIN, Role.EDITOR, Role.AUTHOR)
 def add_blog(request):
     if request.method == 'POST':
-        form = BlogForm(request.POST, user=request.user)
+        form = BlogForm(request.POST, request.FILES, user=request.user)
         if form.is_valid():
             blog = form.save(commit=False)
             if form.restrict_to_user:
@@ -256,7 +256,7 @@ def edit_blog(request, pk):
     article = get_object_or_404(Article.objects.select_related('author'), pk=pk)
     if not can_edit_article(request.user, article):
         raise PermissionDenied
-    form = BlogForm(request.POST or None, instance=article, user=request.user)
+    form = BlogForm(request.POST or None, request.FILES or None, instance=article, user=request.user)
     if request.method == 'POST' and form.is_valid():
         form.save()
         messages.success(request, 'Article updated.')

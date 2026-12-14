@@ -10,6 +10,7 @@ For the full list of settings and their values, see
 https://docs.djangoproject.com/en/6.1/ref/settings/
 """
 
+import os
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -29,6 +30,14 @@ SECRET_KEY = config('SECRET_KEY')
 DEBUG = config('DEBUG', default=False, cast=bool)
 
 ALLOWED_HOSTS = []
+
+# Image uploads (Cloudinary). CLOUDINARY_URL looks like
+# cloudinary://<api_key>:<api_secret>@<cloud_name>. Leave it empty to disable uploads.
+CLOUDINARY_URL = config('CLOUDINARY_URL', default='')
+if CLOUDINARY_URL:
+    os.environ['CLOUDINARY_URL'] = CLOUDINARY_URL   # read by the cloudinary SDK on import
+import cloudinary  # noqa: E402  (must come after CLOUDINARY_URL is exported)
+cloudinary.config(secure=True)
 
 # Public identity of the site, used in page titles, emails and absolute links.
 SITE_NAME = config('SITE_NAME', default='Sauti')

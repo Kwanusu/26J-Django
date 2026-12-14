@@ -20,7 +20,12 @@
             <tbody class="divide-y divide-slate-100">
                 {% for article, editable in rows %}
                 <tr>
-                    <td class="px-4 py-3 font-medium text-slate-900">{{ article.title }}</td>
+                    <td class="px-4 py-3 font-medium text-slate-900">
+                        <div class="flex items-center gap-3">
+                            {% if article.thumb_url %}<img src="{{ article.thumb_url }}" alt="" class="h-10 w-16 rounded object-cover">{% endif %}
+                            {{ article.title }}
+                        </div>
+                    </td>
                     <td class="px-4 py-3 text-slate-600">{{ article.author }}</td>
                     <td class="px-4 py-3">{% if article.is_published %}Published{% else %}Draft{% endif %}</td>
                     <td class="flex justify-end gap-3 px-4 py-3">

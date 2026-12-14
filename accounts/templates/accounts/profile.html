@@ -4,7 +4,14 @@
 {% block auth_heading %}My profile{% endblock %}
 
 {% block auth_content %}
-<p class="mb-4 text-sm text-slate-600">Signed in as <strong>{{ user.username }}</strong> &middot; role: <strong>{{ user.profile.get_role_display }}</strong></p>
+<div class="mb-6 flex items-center gap-4">
+    {% if user.profile.avatar_large_url %}
+    <img src="{{ user.profile.avatar_large_url }}" alt="Your profile photo" class="h-20 w-20 rounded-full object-cover ring-2 ring-slate-200">
+    {% else %}
+    <span class="flex h-20 w-20 items-center justify-center rounded-full bg-indigo-100 text-2xl font-semibold uppercase text-indigo-700">{{ user.username|slice:":1" }}</span>
+    {% endif %}
+    <p class="text-sm text-slate-600">Signed in as <strong>{{ user.username }}</strong> &middot; role: <strong>{{ user.profile.get_role_display }}</strong></p>
+</div>
 {% include 'accounts/includes/form.html' with submit_label='Save profile' %}
 {% endblock %}
 

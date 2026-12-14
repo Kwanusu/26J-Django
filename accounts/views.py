@@ -36,7 +36,7 @@ def profile(request):
     """View and edit the logged-in user's profile."""
     profile_obj, _ = Profile.objects.get_or_create(user=request.user)
     if request.method == 'POST':
-        form = ProfileForm(request.POST, instance=profile_obj)
+        form = ProfileForm(request.POST, request.FILES, instance=profile_obj)
         if form.is_valid():
             form.save()
             messages.success(request, 'Profile updated.')

@@ -2,6 +2,8 @@ from django import forms
 from django.contrib.auth import get_user_model
 from django.contrib.auth.forms import AuthenticationForm, UserCreationForm
 
+from config.images import ImageUploadFormMixin, image_form_field
+
 from .models import Profile
 
 User = get_user_model()
@@ -39,16 +41,18 @@ class RegisterForm(UserCreationForm):
         return user
 
 
-class ProfileForm(forms.ModelForm):
+class ProfileForm(ImageUploadFormMixin, forms.ModelForm):
     """Lets a user edit their own name, email and profile details."""
 
     first_name = forms.CharField(max_length=150, required=False)
     last_name = forms.CharField(max_length=150, required=False)
     email = forms.EmailField()
+    avatar = image_form_field("Profile photo")
+    image_fields = ("avatar",)
 
     class Meta:
         model = Profile
-        fields = ("bio", "phone")
+        fields = ("avatar", "bio", "phone")
         widgets = {"bio": forms.Textarea(attrs={"rows": 4})}
 
     def __init__(self, *args, **kwargs):
@@ -57,7 +61,7 @@ class ProfileForm(forms.ModelForm):
         self.fields["first_name"].initial = user.first_name
         self.fields["last_name"].initial = user.last_name
         self.fields["email"].initial = user.email
-        self.order_fields(["first_name", "last_name", "email", "bio", "phone"])
+        self.order_fields(["avatar", "remove_avatar", "first_name", "last_name", "email", "bio", "phone"])
 
     def clean_email(self):
         email = self.cleaned_data["email"].strip().lower()

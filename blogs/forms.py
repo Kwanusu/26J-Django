@@ -1,19 +1,23 @@
 from django import forms
+from config.images import ImageUploadFormMixin, image_form_field
 from accounts.models import Role
 from accounts.permissions import get_role
 
 from .models import Article, Author
 
 
-class BlogForm(forms.ModelForm):
+class BlogForm(ImageUploadFormMixin, forms.ModelForm):
     author = forms.ModelChoiceField(
         queryset=Author.objects.all(),
         empty_label="Select an Author",
     )
 
+    image = image_form_field("Cover image")
+    image_fields = ("image",)
+
     class Meta:
         model = Article
-        fields = ["author", "title", "body", "is_published"]
+        fields = ["author", "title", "body", "image", "is_published"]
         widgets = {
             "body": forms.Textarea(attrs={"rows": 6}),
         }

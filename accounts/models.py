@@ -1,3 +1,4 @@
+from cloudinary.models import CloudinaryField
 from django.conf import settings
 from django.db import models
 
@@ -33,6 +34,7 @@ class Profile(models.Model):
         related_name="profile",
     )
     role = models.CharField(max_length=10, choices=Role.choices, default=Role.VIEWER)
+    avatar = CloudinaryField("avatar", folder="blogs/avatars", null=True, blank=True)
     bio = models.TextField(blank=True)
     phone = models.CharField(max_length=20, blank=True)
     two_factor_enabled = models.BooleanField(default=False)
@@ -42,6 +44,22 @@ class Profile(models.Model):
 
     def __str__(self):
         return f"Profile of {self.user.get_username()}"
+
+    def _has_avatar(self):
+        return hasattr(self.avatar, "build_url")
+
+    def _avatar(self, size):
+        return self.avatar.build_url(width=size, height=size, crop="fill", gravity="face",
+                                     fetch_format="auto", quality="auto") if self._has_avatar() else None
+
+    @property
+    def avatar_url(self):
+        """96px square avatar, or None."""
+        return self._avatar(96)
+
+    @property
+    def avatar_large_url(self):
+        return self._avatar(240)
 
     def has_role(self, *roles):
         """True if the user's role is one of `roles` (superusers pass everything)."""

@@ -7,7 +7,7 @@
     <div class="rounded-xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
         <h1 class="mb-6 text-2xl font-bold text-slate-900">{{ heading|default:"Add Blog" }}</h1>
 
-        <form method="post" class="space-y-5" novalidate>
+        <form method="post" class="space-y-5" novalidate enctype="multipart/form-data">
             {% csrf_token %}
 
             {% if form.non_field_errors %}
@@ -45,6 +45,21 @@
                 {{ form.body }}
                 {% if form.body.errors %}
                     <p class="mt-1.5 text-xs font-medium text-red-600">{{ form.body.errors|striptags }}</p>
+                {% endif %}
+            </div>
+
+            <div>
+                <label for="{{ form.image.id_for_label }}" class="mb-1.5 block text-sm font-semibold text-slate-700">Cover image</label>
+                {% if form.instance.image_url %}
+                <img src="{{ form.instance.image_url }}" alt="Current cover image" class="mb-3 aspect-video w-full rounded-lg object-cover">
+                {% endif %}
+                {{ form.image }}
+                <p class="mt-1.5 text-xs text-slate-500">{{ form.image.help_text }}</p>
+                {% if form.image.errors %}
+                    <p class="mt-1.5 text-xs font-medium text-red-600">{{ form.image.errors|striptags }}</p>
+                {% endif %}
+                {% if form.remove_image %}
+                <label class="mt-2 flex items-center gap-2 text-sm text-slate-600">{{ form.remove_image }} {{ form.remove_image.label }}</label>
                 {% endif %}
             </div>
 
