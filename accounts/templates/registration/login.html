@@ -5,6 +5,14 @@
 
 {% block auth_content %}
 {% include 'accounts/includes/form.html' with submit_label='Log in' %}
+
+<div class="my-5 flex items-center gap-3 text-xs uppercase tracking-wide text-slate-400">
+    <span class="h-px flex-1 bg-slate-200"></span>or<span class="h-px flex-1 bg-slate-200"></span>
+</div>
+<a href="{% url 'google_login' %}{% if next %}?next={{ next|urlencode }}{% endif %}"
+   class="block w-full rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-center text-sm font-semibold text-slate-700 shadow-sm hover:bg-slate-50">
+    Continue with Google
+</a>
 {% endblock %}
 
 {% block auth_footer %}<a href="{% url 'password_reset' %}" class="text-blue-600">Forgot your password?</a> &middot; <a href="{% url 'register' %}" class="text-blue-600">Create an account</a>{% endblock %}
