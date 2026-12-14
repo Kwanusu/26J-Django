@@ -7,7 +7,11 @@ class AuthorSerializer(serializers.ModelSerializer):
         fields = '__all__'
         
 class ArticleSerializer(serializers.ModelSerializer):
-    
+    like_count = serializers.IntegerField(read_only=True)
+    rating_count = serializers.IntegerField(read_only=True)
+    average_rating = serializers.FloatField(read_only=True)
+
     class Meta:
         model = Article
-        fields = ['title', 'body', 'author', 'is_published', 'published_on']        
+        fields = ['title', 'body', 'author', 'is_published', 'published_on',
+                  'like_count', 'rating_count', 'average_rating']        

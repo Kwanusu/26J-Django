@@ -90,3 +90,70 @@ class RoleAccessMiddlewareTests(TestCase):
         user = User.objects.create_user("v", "v@example.com", "S3cure-pass-phrase!")
         self.client.force_login(user)
         self.assertEqual(self.client.get("/accounts/profile/").status_code, 403)
+
+
+class LikeAndRatingTests(TestCase):
+    def setUp(self):
+        author = Author.objects.create(first_name="A", last_name="B", email="ab@example.com")
+        self.article = Article.objects.create(title="Post", body="text", author=author, is_published=True)
+        self.draft = Article.objects.create(title="Draft", body="text", author=author, is_published=False)
+        self.u1 = User.objects.create_user("u1", "u1@example.com", "S3cure-pass-phrase!")
+        self.u2 = User.objects.create_user("u2", "u2@example.com", "S3cure-pass-phrase!")
+        self.like = reverse("like_article", args=[self.article.pk])
+        self.rate = reverse("rate_article", args=[self.article.pk])
+
+    def test_like_toggles_and_counts(self):
+        self.client.force_login(self.u1)
+        self.client.post(self.like)
+        self.assertEqual(self.article.likes.count(), 1)
+        self.client.post(self.like)
+        self.assertEqual(self.article.likes.count(), 0)
+
+    def test_rating_set_change_and_clear(self):
+        self.client.force_login(self.u1)
+        self.client.post(self.rate, {"stars": 4})
+        self.client.post(self.rate, {"stars": 2})           # changing replaces, never duplicates
+        self.assertEqual(list(self.article.ratings.values_list("stars", flat=True)), [2])
+        self.client.post(self.rate, {"stars": 2})           # same star again removes it
+        self.assertEqual(self.article.ratings.count(), 0)
+
+    def test_invalid_stars_rejected(self):
+        self.client.force_login(self.u1)
+        for bad in ("0", "6", "x", ""):
+            self.assertEqual(self.client.post(self.rate, {"stars": bad}).status_code, 400)
+        self.assertEqual(self.article.ratings.count(), 0)
+
+    def test_anonymous_is_sent_to_login_or_gets_401_for_ajax(self):
+        response = self.client.post(self.like, {"next": "/"})
+        self.assertEqual(response.status_code, 302)
+        self.assertIn(reverse("login"), response["Location"])
+        ajax = self.client.post(self.like, HTTP_X_REQUESTED_WITH="XMLHttpRequest")
+        self.assertEqual(ajax.status_code, 401)
+        self.assertEqual(self.article.likes.count(), 0)
+
+    def test_get_not_allowed_and_drafts_not_ratable(self):
+        self.client.force_login(self.u1)
+        self.assertEqual(self.client.get(self.like).status_code, 405)
+        self.assertEqual(self.client.post(reverse("like_article", args=[self.draft.pk])).status_code, 404)
+        self.assertEqual(self.client.post(reverse("rate_article", args=[self.draft.pk]), {"stars": 5}).status_code, 404)
+
+    def test_average_and_counts_on_home_and_api(self):
+        for user, stars in ((self.u1, 5), (self.u2, 2)):
+            self.client.force_login(user)
+            self.client.post(self.rate, {"stars": stars})
+            self.client.post(self.like)
+        article = self.client.get(reverse("home")).context["articles"][0]
+        self.assertEqual((article.like_count, article.rating_count), (2, 2))
+        self.assertAlmostEqual(article.average_rating, 3.5)
+        self.assertEqual(article.my_rating, 2)
+        self.assertTrue(article.liked)
+        data = self.client.get(reverse("blogs-detail", args=[self.article.pk])).json()
+        self.assertEqual((data["like_count"], data["rating_count"], data["average_rating"]), (2, 2, 3.5))
+
+    def test_ajax_returns_refreshed_widget_and_redirect_is_safe(self):
+        self.client.force_login(self.u1)
+        html = self.client.post(self.like, HTTP_X_REQUESTED_WITH="XMLHttpRequest").content.decode()
+        self.assertIn(f'id="engagement-{self.article.pk}"', html)
+        self.assertIn('aria-pressed="true"', html)
+        response = self.client.post(self.like, {"next": "https://evil.example/"})
+        self.assertRedirects(response, reverse("home"))

@@ -34,6 +34,7 @@
             </div>
             <h3 class="font-serif text-xl font-semibold leading-snug text-slate-900">{{ article.title }}</h3>
             <p class="mt-3 flex-1 text-sm leading-relaxed text-slate-600">{{ article.body|truncatewords:32 }}</p>
+            {% include 'includes/engagement.html' %}
         </article>
         {% endfor %}
     </div>

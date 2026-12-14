@@ -5,10 +5,14 @@ from django.views.decorators.http import require_POST
 from accounts.decorators import role_required
 from accounts.models import Role
 from accounts.permissions import user_has_role
-from django.http import HttpResponse
+from django.contrib.auth.views import redirect_to_login
+from django.http import HttpResponse, HttpResponseBadRequest
+from django.urls import reverse
+from django.utils.http import url_has_allowed_host_and_scheme
 from django.utils import timezone
 import datetime
-from .models import Article, Food, Author
+from .engagement import attach_user_state, with_engagement
+from .models import Article, Author, Food, Like, Rating
 from django.db.models import Sum
 from .forms import BlogForm
 from rest_framework import viewsets, permissions
@@ -22,6 +26,9 @@ from rest_framework.pagination import PageNumberPagination
 
 
 # Create your views here.
+
+STAR_VALUES = (1, 2, 3, 4, 5)
+
 
 class StandardPagination(PageNumberPagination):
     """Allow clients to pass ?page_size= up to `max_page_size`"""
@@ -98,9 +105,13 @@ class StaffOrReadOnlyPermission(permissions.BasePermission):
 def home(request):
     """Homepage: proves the request -> URL -> View -> response cycle works.
     """
-    articles = Article.objects.filter(is_published=True).order_by('-published_on')
+    articles = with_engagement(
+        Article.objects.filter(is_published=True).select_related('author').order_by('-published_on', '-id')
+    )
     context = {
-        'articles': articles
+        'articles': attach_user_state(articles, request.user),
+        'star_values': STAR_VALUES,
+        'next': request.get_full_path(),
     }
     return render(request, 'home.html', context)
 
@@ -264,6 +275,60 @@ def delete_blog(request, pk):
     return redirect('dashboard')
 
 
+def _engagement_response(request, article_pk):
+    """Answer a like/rate request: the refreshed widget for fetch(), a redirect otherwise."""
+    article = attach_user_state(
+        with_engagement(Article.objects.filter(pk=article_pk)), request.user
+    )[0]
+    next_url = request.POST.get('next') or reverse('home')
+    if request.headers.get('x-requested-with') == 'XMLHttpRequest':
+        return render(request, 'includes/engagement.html', {
+            'article': article, 'next': next_url, 'star_values': STAR_VALUES,
+        })
+    if not url_has_allowed_host_and_scheme(next_url, allowed_hosts={request.get_host()}):
+        next_url = reverse('home')
+    return redirect(next_url)
+
+
+def _login_needed(request):
+    """Anonymous like/rate attempts: 401 for fetch(), login redirect otherwise."""
+    if request.headers.get('x-requested-with') == 'XMLHttpRequest':
+        return HttpResponse(status=401)
+    return redirect_to_login(request.POST.get('next') or reverse('home'))
+
+
+@require_POST
+def like_article(request, pk):
+    """Toggle the current user's like on a published article."""
+    if not request.user.is_authenticated:
+        return _login_needed(request)
+    article = get_object_or_404(Article, pk=pk, is_published=True)
+    like, created = Like.objects.get_or_create(user=request.user, article=article)
+    if not created:
+        like.delete()
+    return _engagement_response(request, article.pk)
+
+
+@require_POST
+def rate_article(request, pk):
+    """Set the user's 1-5 star rating; clicking their current rating again removes it."""
+    if not request.user.is_authenticated:
+        return _login_needed(request)
+    article = get_object_or_404(Article, pk=pk, is_published=True)
+    try:
+        stars = int(request.POST.get('stars', ''))
+    except ValueError:
+        return HttpResponseBadRequest('stars must be a number from 1 to 5')
+    if stars not in STAR_VALUES:
+        return HttpResponseBadRequest('stars must be a number from 1 to 5')
+    existing = Rating.objects.filter(user=request.user, article=article).first()
+    if existing and existing.stars == stars:
+        existing.delete()
+    else:
+        Rating.objects.update_or_create(user=request.user, article=article, defaults={'stars': stars})
+    return _engagement_response(request, article.pk)
+
+
 # class BlogListCreateAPIView(APIView):
 #     def get(self, request):
 #         blogs = Article.objects.select_related('author').all()
@@ -350,7 +415,7 @@ class BlogViewSet(viewsets.ModelViewSet):
     A viewset that automatically provides `list`, `create`, `retrieve`,
     `update` and `destroy` actions for Blogs.
     """
-    queryset = Article.objects.select_related('author').all()
+    queryset = with_engagement(Article.objects.select_related('author').all())
     serializer_class = ArticleSerializer
     permission_classes = [ArticlePermission]
     pagination_class = StandardPagination

@@ -26,6 +26,7 @@ same order.
 | 16 | RBAC: roles, role form, decorators, template filter | `docs/rbac.md`, `accounts/decorators.py`, `accounts/templatetags/` |
 | 17 | Custom middleware and signals (role rules, audit log, last seen, publish emails) | `accounts/middleware.py`, `accounts/signals.py`, `blogs/signals.py` |
 | 18 | Challenges: auth tests, role dashboard, middleware/signals tests | `accounts/tests/`, `blogs/tests.py`, `/dashboard/` |
+| 19 | Engagement: likes and 1-5 star ratings (unique per user, fetch-enhanced icons, API counts) | `blogs/engagement.py`, `includes/engagement.html`, `Like`/`Rating` |
 
 ## Setup
 

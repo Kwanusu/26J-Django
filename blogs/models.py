@@ -1,4 +1,5 @@
 from django.conf import settings
+from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 from django.utils import timezone
 
@@ -31,6 +32,41 @@ class Article(models.Model):
         return self.title    
     
     
+class Like(models.Model):
+    """A user's like on an article (one per user per article)."""
+
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="article_likes")
+    article = models.ForeignKey(Article, on_delete=models.CASCADE, related_name="likes")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["user", "article"], name="unique_like_per_user_article"),
+        ]
+
+    def __str__(self):
+        return f"{self.user} likes {self.article}"
+
+
+class Rating(models.Model):
+    """A user's 1-5 star rating of an article (one per user per article)."""
+
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="article_ratings")
+    article = models.ForeignKey(Article, on_delete=models.CASCADE, related_name="ratings")
+    stars = models.PositiveSmallIntegerField(validators=[MinValueValidator(1), MaxValueValidator(5)])
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["user", "article"], name="unique_rating_per_user_article"),
+            models.CheckConstraint(condition=models.Q(stars__gte=1, stars__lte=5), name="rating_stars_between_1_and_5"),
+        ]
+
+    def __str__(self):
+        return f"{self.user} rated {self.article} {self.stars}/5"
+
+
 class Food(models.Model):
     name = models.CharField(max_length=255)
     calories = models.PositiveIntegerField()

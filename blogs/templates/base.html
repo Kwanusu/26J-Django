@@ -67,5 +67,29 @@
             &copy; {% now "Y" %} {{ site_name }}. All rights reserved.
         </div>
     </footer>
+    <script>
+        // Like / rate without a page reload; the forms still work without JavaScript.
+        document.addEventListener('submit', async (event) => {
+            const form = event.target;
+            if (!form.matches('form[data-engage]')) return;
+            event.preventDefault();
+            const widget = form.closest('.engagement');
+            try {
+                const response = await fetch(form.action, {
+                    method: 'POST',
+                    body: new FormData(form, event.submitter),
+                    headers: {'X-Requested-With': 'XMLHttpRequest'},
+                    credentials: 'same-origin',
+                });
+                if (response.status === 401) {
+                    window.location.href = "{% url 'login' %}?next=" + encodeURIComponent(location.pathname + location.search);
+                } else if (response.ok) {
+                    widget.outerHTML = await response.text();
+                }
+            } catch (e) {
+                form.submit();
+            }
+        });
+    </script>
 </body>
 </html>
