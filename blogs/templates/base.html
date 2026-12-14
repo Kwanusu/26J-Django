@@ -1,31 +1,71 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" class="h-full scroll-smooth">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>{% block title %}My Blog{% endblock %}</title>
-    <script src="https://cdn.tailwindcss.com"></script>
-</head>
-<body>
-    <header>
-        <h1>{% block header %}My Blog{% endblock %}</h1>
-    </header>
+    <title>{% block title %}Sauti{% endblock %}</title>
 
-    <main>
-        {% include "navbar.html" %}
-        {% if messages %}
-        <div class="mx-auto mt-4 max-w-2xl space-y-2 px-4">
-            {% for message in messages %}
-            <div class="rounded-lg border px-4 py-3 text-sm {% if message.tags == 'error' %}border-red-300 bg-red-50 text-red-700{% else %}border-green-300 bg-green-50 text-green-800{% endif %}" role="alert">{{ message }}</div>
-            {% endfor %}
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'ui-sans-serif', 'system-ui', 'sans-serif'],
+                        serif: ['Fraunces', 'ui-serif', 'Georgia', 'serif'],
+                    },
+                },
+            },
+        };
+    </script>
+    <style>
+        body { font-feature-settings: "cv11", "ss01"; -webkit-font-smoothing: antialiased; }
+        summary::-webkit-details-marker { display: none; }
+    </style>
+    {% block extra_head %}{% endblock %}
+</head>
+<body class="flex min-h-full flex-col bg-slate-50 font-sans text-slate-700">
+    {% include "navbar.html" %}
+
+    {% if messages %}
+    <div class="mx-auto mt-6 w-full max-w-3xl space-y-2 px-4">
+        {% for message in messages %}
+        <div class="flex items-start gap-3 rounded-lg border px-4 py-3 text-sm shadow-sm
+            {% if message.tags == 'error' %}border-red-200 bg-red-50 text-red-800{% else %}border-emerald-200 bg-emerald-50 text-emerald-800{% endif %}"
+             role="alert">
+            <span class="mt-0.5 font-semibold">{% if message.tags == 'error' %}!{% else %}&#10003;{% endif %}</span>
+            <span>{{ message }}</span>
         </div>
-        {% endif %}
-        {% block content %}
-        {% endblock %}
+        {% endfor %}
+    </div>
+    {% endif %}
+
+    <main class="flex-1 pb-16">
+        {% block content %}{% endblock %}
     </main>
 
-    <footer>
-        <p>&copy; 2023 My Blog. All rights reserved.</p>
+    <footer class="border-t border-slate-200 bg-white">
+        <div class="mx-auto flex max-w-6xl flex-col gap-6 px-4 py-10 sm:flex-row sm:items-start sm:justify-between sm:px-6">
+            <div class="max-w-xs">
+                <a href="{% url 'home' %}" class="font-serif text-xl font-semibold text-slate-900">Sauti</a>
+                <p class="mt-2 text-sm text-slate-500">A community publishing platform for writers, readers and local voices.</p>
+            </div>
+            <div class="grid grid-cols-2 gap-x-12 gap-y-2 text-sm">
+                <a href="{% url 'about' %}" class="text-slate-600 hover:text-indigo-600">About</a>
+                <a href="{% url 'contact' %}" class="text-slate-600 hover:text-indigo-600">Contact</a>
+                <a href="{% url 'subscribe' %}" class="text-slate-600 hover:text-indigo-600">Newsletter</a>
+                <a href="{% url 'counter' %}" class="text-slate-600 hover:text-indigo-600">Calorie tracker</a>
+                <a href="{% url 'swagger-ui' %}" class="text-slate-600 hover:text-indigo-600">API docs</a>
+                <a href="{% url 'blogs-list' %}" class="text-slate-600 hover:text-indigo-600">Blogs API</a>
+            </div>
+        </div>
+        <div class="border-t border-slate-100 py-4 text-center text-xs text-slate-400">
+            &copy; {% now "Y" %} Sauti. All rights reserved.
+        </div>
     </footer>
 </body>
 </html>

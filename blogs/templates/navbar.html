@@ -1,32 +1,76 @@
 {% load role_tags %}
-<nav>
-    <ul>
-        <li><a href="{% url 'home' %}">Home</a></li>
-        <li><a href="{% url 'about' %}">About</a></li>
-        <li><a href="{% url 'contact' %}">Contact</a></li>
-        <li><a href="{% url 'counter' %}">Calories</a></li>
-        <li><a href="{% url 'subscribe' %}">Subscribe</a></li>
-        <li><a href="{% url 'blogs-list' %}">Blogs</a></li>
-        {% if user.is_authenticated %}
-        <li><a href="{% url 'dashboard' %}">Dashboard</a></li>
-        {% endif %}
-        {% if user|has_role:"admin,editor,author" %}
-        <li><a href="{% url 'add_blog' %}">Add Blog</a></li>
-        {% endif %}
-        {% if user|has_role:"admin" %}
-        <li><a href="{% url 'user_list' %}">Manage roles</a></li>
-        {% endif %}
-        {% if user.is_authenticated %}
-        <li><a href="{% url 'profile' %}">{{ user.username }}</a></li>
-        <li>
-            <form method="post" action="{% url 'logout' %}" class="inline">
-                {% csrf_token %}
-                <button type="submit">Log out</button>
-            </form>
-        </li>
-        {% else %}
-        <li><a href="{% url 'login' %}">Login</a></li>
-        <li><a href="{% url 'register' %}">Register</a></li>
-        {% endif %}
-    </ul>
-</nav>
+{% with current=request.resolver_match.url_name %}
+<header class="sticky top-0 z-30 border-b border-slate-200/80 bg-white/90 backdrop-blur">
+    <nav class="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 sm:px-6" aria-label="Main">
+        <a href="{% url 'home' %}" class="flex items-center gap-2">
+            <span class="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-600 font-serif text-lg font-semibold text-white">S</span>
+            <span class="font-serif text-xl font-semibold tracking-tight text-slate-900">Sauti</span>
+        </a>
+
+        <ul class="hidden items-center gap-1 text-sm font-medium md:flex">
+            <li><a href="{% url 'home' %}" class="rounded-md px-3 py-2 {% if current == 'home' %}text-indigo-600{% else %}text-slate-600 hover:text-slate-900{% endif %}">Home</a></li>
+            <li><a href="{% url 'about' %}" class="rounded-md px-3 py-2 {% if current == 'about' %}text-indigo-600{% else %}text-slate-600 hover:text-slate-900{% endif %}">About</a></li>
+            <li><a href="{% url 'contact' %}" class="rounded-md px-3 py-2 {% if current == 'contact' %}text-indigo-600{% else %}text-slate-600 hover:text-slate-900{% endif %}">Contact</a></li>
+            <li><a href="{% url 'subscribe' %}" class="rounded-md px-3 py-2 {% if current == 'subscribe' %}text-indigo-600{% else %}text-slate-600 hover:text-slate-900{% endif %}">Newsletter</a></li>
+            {% if user.is_authenticated %}
+            <li><a href="{% url 'dashboard' %}" class="rounded-md px-3 py-2 {% if current == 'dashboard' %}text-indigo-600{% else %}text-slate-600 hover:text-slate-900{% endif %}">Dashboard</a></li>
+            {% endif %}
+        </ul>
+
+        <div class="hidden items-center gap-3 md:flex">
+            {% if user|has_role:"admin,editor,author" %}
+            <a href="{% url 'add_blog' %}" class="rounded-lg bg-indigo-600 px-3.5 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-indigo-700">Write</a>
+            {% endif %}
+            {% if user.is_authenticated %}
+            <details class="relative">
+                <summary class="flex cursor-pointer list-none items-center gap-2 rounded-full border border-slate-200 bg-white py-1 pl-1 pr-3 text-sm font-medium text-slate-700 hover:border-slate-300">
+                    <span class="flex h-7 w-7 items-center justify-center rounded-full bg-indigo-100 text-xs font-semibold uppercase text-indigo-700">{{ user.username|slice:":1" }}</span>
+                    {{ user.username }}
+                </summary>
+                <div class="absolute right-0 mt-2 w-52 overflow-hidden rounded-xl border border-slate-200 bg-white py-1 text-sm shadow-lg">
+                    <a href="{% url 'profile' %}" class="block px-4 py-2 text-slate-700 hover:bg-slate-50">My profile</a>
+                    {% if user|has_role:"admin" %}
+                    <a href="{% url 'user_list' %}" class="block px-4 py-2 text-slate-700 hover:bg-slate-50">Manage roles</a>
+                    {% endif %}
+                    <form method="post" action="{% url 'logout' %}" class="border-t border-slate-100">
+                        {% csrf_token %}
+                        <button type="submit" class="block w-full px-4 py-2 text-left text-slate-700 hover:bg-slate-50">Log out</button>
+                    </form>
+                </div>
+            </details>
+            {% else %}
+            <a href="{% url 'login' %}" class="px-3 py-2 text-sm font-medium text-slate-600 hover:text-slate-900">Log in</a>
+            <a href="{% url 'register' %}" class="rounded-lg bg-slate-900 px-3.5 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-slate-700">Sign up</a>
+            {% endif %}
+        </div>
+
+        <button type="button" class="rounded-md p-2 text-slate-600 hover:bg-slate-100 md:hidden" aria-label="Toggle menu" aria-expanded="false"
+                onclick="const m=document.getElementById('mobile-menu');m.classList.toggle('hidden');this.setAttribute('aria-expanded',!m.classList.contains('hidden'))">
+            <svg class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" d="M4 7h16M4 12h16M4 17h16"/></svg>
+        </button>
+    </nav>
+
+    <div id="mobile-menu" class="hidden border-t border-slate-100 bg-white md:hidden">
+        <ul class="space-y-1 px-4 py-3 text-sm font-medium text-slate-700">
+            <li><a href="{% url 'home' %}" class="block rounded-md px-3 py-2 hover:bg-slate-50">Home</a></li>
+            <li><a href="{% url 'about' %}" class="block rounded-md px-3 py-2 hover:bg-slate-50">About</a></li>
+            <li><a href="{% url 'contact' %}" class="block rounded-md px-3 py-2 hover:bg-slate-50">Contact</a></li>
+            <li><a href="{% url 'subscribe' %}" class="block rounded-md px-3 py-2 hover:bg-slate-50">Newsletter</a></li>
+            {% if user.is_authenticated %}
+            <li><a href="{% url 'dashboard' %}" class="block rounded-md px-3 py-2 hover:bg-slate-50">Dashboard</a></li>
+            {% if user|has_role:"admin,editor,author" %}<li><a href="{% url 'add_blog' %}" class="block rounded-md px-3 py-2 hover:bg-slate-50">Write</a></li>{% endif %}
+            {% if user|has_role:"admin" %}<li><a href="{% url 'user_list' %}" class="block rounded-md px-3 py-2 hover:bg-slate-50">Manage roles</a></li>{% endif %}
+            <li><a href="{% url 'profile' %}" class="block rounded-md px-3 py-2 hover:bg-slate-50">My profile ({{ user.username }})</a></li>
+            <li>
+                <form method="post" action="{% url 'logout' %}">{% csrf_token %}
+                    <button type="submit" class="block w-full rounded-md px-3 py-2 text-left hover:bg-slate-50">Log out</button>
+                </form>
+            </li>
+            {% else %}
+            <li><a href="{% url 'login' %}" class="block rounded-md px-3 py-2 hover:bg-slate-50">Log in</a></li>
+            <li><a href="{% url 'register' %}" class="block rounded-md px-3 py-2 hover:bg-slate-50">Sign up</a></li>
+            {% endif %}
+        </ul>
+    </div>
+</header>
+{% endwith %}
