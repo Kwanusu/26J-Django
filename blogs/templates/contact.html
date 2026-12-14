@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+
+{% block title %}Contact Us{% endblock %}
+
+{% block header %}Contact Us{% endblock %}
+
+{% block content %}
+{% if Message %}
+    <h1>{{ Message | lower | truncatechars:20 }}</h1>
+{% else %}
+<p>No messages to display.</p>
+{% endif %}
+<ul>
+    {% for fruit in fruits %}
+    <li>{{ fruit | length }}</li>
+    {% empty %}
+        <li>No fruits to display.</li>
+    {% endfor %}
+
+    <p><strong>{{date_of_birth | date:"F j, Y"}}</strong></p>
+    <p><strong>{{today_date | date:"F j, Y"}}</strong></p>
+
+{% if confirmation %}
+    <p><strong>Confirmation:</strong> {{ confirmation }}</p>
+{% endif %}
+<form method="post">
+    {% csrf_token %}
+    <!-- Add form fields here -->
+     <div>
+        <label for="name">Name:</label>
+        <input type="text" id="name" name="name">
+    </div>
+    <div>
+        <label for="email">Email:</label>
+        <input type="email" id="email" name="email">
+    </div>
+    <div>
+        <label for="message">Message:</label>
+        <textarea id="message" name="message"></textarea>
+    <button type="submit">Send Message</button>
+</form>
+</ul>
+    <h2>Contact Information</h2>
+    <p>You can reach us at:</p>
+    <ul>
+        <li>Email: info@myblog.com</li>
+        <li>Phone: (123) 456-7890</li>
+        <li>Address: 123 Blog Street, Code City</li>
+    </ul>
+{% endblock %}

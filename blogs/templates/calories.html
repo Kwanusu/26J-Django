@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+
+{% block title %}Calories - Sauti{% endblock %}
+
+{% block content %}
+<h2>Calorie Tracker</h2>
+<p>Keep track of your daily calorie intake and maintain a healthy lifestyle.</p>
+
+<div>
+    <p>Total Today: <strong>{{ total_calories }} kcal</strong></p>
+
+    {% if items %}
+    <form method="post" action="{% url 'counter' %}">
+        {% csrf_token %}
+        <button type="submit">Reset</button>
+    </form>
+    {% endif %}
+</div>
+
+<form method="post" action="{% url 'counter' %}">
+    {% csrf_token %}
+    <input type="text" name="name" placeholder="Food item" required>
+    <input type="number" name="calories" placeholder="Calories (kcal)" min="1" required>
+    <button type="submit">Add</button>
+</form>
+
+{% if items %}
+<ul>
+    {% for entry in items %}
+    <li>
+        <h3>{{ entry.name }}</h3>
+        <p>{{ entry.consumed_on|date:"M d, Y" }}</p>
+        <p>{{ entry.calories }} kcal</p>
+        <form method="post" action="{% url 'counter' %}">
+            {% csrf_token %}
+            <button type="submit">Remove</button>
+        </form>
+    </li>
+    {% endfor %}
+</ul>
+{% else %}
+<p>No calories logged yet today.</p>
+{% endif %}
+{% endblock %}
