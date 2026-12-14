@@ -15,9 +15,17 @@ same order.
 | 5 | Forms: `ModelForm`, validation, newsletter subscription | `blogs/forms.py`, `add_blog.html`, `subscribe.html` |
 | 6 | REST API with Django REST Framework: serializers, viewsets, routers, pagination | `blogs/serializers.py`, `BlogViewSet`, `AuthorViewSet` |
 | 7 | API docs with drf-spectacular (Swagger UI) | `/api/docs/`, `SPECTACULAR_SETTINGS` |
-| 8 | Authentication and role-based permissions (groups, staff-or-read-only) | `ArticlePermission`, `Author.user` (migration 0003) |
+| 8 | API permissions (groups, staff-or-read-only) | `ArticlePermission`, `Author.user` (migration 0003) |
 | 9 | PostgreSQL configuration and SQL fundamentals | `config/settings.py`, `blogs/sql.py` |
 | 10 | Custom management commands (seeding data) | `blogs/management/commands/seed_blogs.py` |
+| 11 | Authentication: built-in login, registration, logout, password reset | `accounts/urls.py`, `accounts/templates/registration/` |
+| 12 | Extending the user (Profile), custom form and email-or-username backend | `accounts/models.py`, `accounts/forms.py`, `accounts/backends.py` |
+| 13 | Shared auth templates (`auth_base.html`, form partial) | `accounts/templates/` |
+| 14 | Google social login (django-allauth) | `SOCIALACCOUNT_PROVIDERS`, `/social/` |
+| 15 | Two-factor authentication (TOTP) | `accounts/twofactor.py`, `/accounts/2fa/setup/` |
+| 16 | RBAC: roles, role form, decorators, template filter | `docs/rbac.md`, `accounts/decorators.py`, `accounts/templatetags/` |
+| 17 | Custom middleware and signals (role rules, audit log, last seen, publish emails) | `accounts/middleware.py`, `accounts/signals.py`, `blogs/signals.py` |
+| 18 | Challenges: auth tests, role dashboard, middleware/signals tests | `accounts/tests/`, `blogs/tests.py`, `/dashboard/` |
 
 ## Setup
 
@@ -37,6 +45,8 @@ DB_USER=...
 DB_PASSWORD=...
 DB_HOST=localhost
 DB_PORT=5432
+GOOGLE_CLIENT_ID=      # optional, only needed for "Continue with Google"
+GOOGLE_CLIENT_SECRET=
 ```
 
 Then:
@@ -46,11 +56,19 @@ python manage.py migrate
 python manage.py seed_blogs      # optional sample data
 python manage.py createsuperuser
 python manage.py runserver
+python manage.py test            # auth, RBAC, middleware and signal tests
 ```
+
+Roles (`admin`, `editor`, `author`, `viewer`) are stored on `Profile.role`; new
+users start as `viewer`. Promote the first admin from `/admin/` or the shell,
+then use `/accounts/users/`.
 
 ## Useful URLs
 
 - `/` â€“ home, `/about/`, `/contact/`, `/counter/`, `/subscribe/`
+- `/accounts/login/`, `/accounts/register/`, `/accounts/profile/`, `/accounts/2fa/setup/`
+- `/accounts/users/` – manage roles (admin only), `/dashboard/` – role-aware article list
+- `/social/google/login/` – Google sign-in (redirect URI: `/social/google/login/callback/`)
 - `/v1/blogs/`, `/v1/authors/` â€“ REST API
 - `/api/docs/` â€“ Swagger UI
 - `/admin/` â€“ Django admin
