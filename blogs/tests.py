@@ -7,7 +7,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from accounts.models import Role
-from .models import Article, Author, Subscriber
+from .models import Article, Author, Comment, Subscriber
 
 User = get_user_model()
 
@@ -204,3 +204,100 @@ class ArticleDetailTests(TestCase):
 
     def test_missing_article_is_404(self):
         self.assertEqual(self.client.get(reverse("article_detail", args=[99999])).status_code, 404)
+
+
+class CommentTests(TestCase):
+    def setUp(self):
+        mk = lambda name, role=Role.VIEWER: self._user(name, role)
+        self.reader = mk("reader")
+        self.other = mk("other")
+        self.editor = mk("editor", Role.EDITOR)
+        author = Author.objects.create(first_name="A", last_name="B", email="ab@example.com")
+        self.article = Article.objects.create(title="Post", body="text", author=author, is_published=True)
+        self.draft = Article.objects.create(title="Draft", body="text", author=author)
+        self.add = reverse("add_comment", args=[self.article.pk])
+        self.detail = reverse("article_detail", args=[self.article.pk])
+
+    def _user(self, name, role):
+        user = User.objects.create_user(name, f"{name}@example.com", "S3cure-pass-phrase!")
+        user.profile.role = role
+        user.profile.save()
+        return user
+
+    def test_logged_in_user_can_comment_and_it_shows_on_the_page(self):
+        self.client.force_login(self.reader)
+        response = self.client.post(self.add, {"body": "  Great read <script>x</script>  "})
+        self.assertRedirects(response, self.detail + "#comments")
+        comment = self.article.comments.get()
+        self.assertEqual(comment.body, "Great read <script>x</script>")
+        page = self.client.get(self.detail)
+        self.assertContains(page, "Great read &lt;script&gt;x&lt;/script&gt;")      # escaped
+        self.assertContains(page, "Comments <span")
+        self.assertEqual(page.context["article"].comment_count, 1)
+
+    def test_anonymous_must_log_in(self):
+        response = self.client.post(self.add, {"body": "hi"})
+        self.assertEqual(response.status_code, 302)
+        self.assertIn(reverse("login"), response["Location"])
+        self.assertEqual(Comment.objects.count(), 0)
+        self.assertContains(self.client.get(self.detail), "to join the conversation")
+
+    def test_blank_and_too_long_comments_are_rejected_with_the_form_redisplayed(self):
+        self.client.force_login(self.reader)
+        for body in ("   ", "x" * 1001):
+            response = self.client.post(self.add, {"body": body})
+            self.assertEqual(response.status_code, 400)
+            self.assertContains(response, "Post comment", status_code=400)
+        self.assertEqual(Comment.objects.count(), 0)
+
+    def test_cannot_comment_on_drafts(self):
+        self.client.force_login(self.reader)
+        self.assertEqual(self.client.post(reverse("add_comment", args=[self.draft.pk]), {"body": "hi"}).status_code, 404)
+
+    def test_delete_rules_owner_moderator_stranger(self):
+        comment = Comment.objects.create(article=self.article, user=self.reader, body="mine")
+        url = reverse("delete_comment", args=[comment.pk])
+        self.client.force_login(self.other)
+        self.assertEqual(self.client.post(url).status_code, 403)
+        self.assertNotContains(self.client.get(self.detail), url)                   # no delete button either
+        self.client.force_login(self.editor)
+        self.assertContains(self.client.get(self.detail), url)
+        self.client.post(url)
+        self.assertEqual(Comment.objects.count(), 0)
+        again = Comment.objects.create(article=self.article, user=self.reader, body="mine")
+        self.client.force_login(self.reader)
+        self.client.post(reverse("delete_comment", args=[again.pk]))
+        self.assertEqual(Comment.objects.count(), 0)
+
+    def test_get_not_allowed(self):
+        self.client.force_login(self.reader)
+        self.assertEqual(self.client.get(self.add).status_code, 405)
+
+    def test_comment_count_on_home_card_and_api(self):
+        Comment.objects.create(article=self.article, user=self.reader, body="a")
+        Comment.objects.create(article=self.article, user=self.other, body="b")
+        self.assertEqual(self.client.get(reverse("home")).context["articles"][0].comment_count, 2)
+        self.assertEqual(self.client.get(reverse("blogs-detail", args=[self.article.pk])).json()["comment_count"], 2)
+
+    def test_deleting_article_removes_its_comments(self):
+        Comment.objects.create(article=self.article, user=self.reader, body="a")
+        self.article.delete()
+        self.assertEqual(Comment.objects.count(), 0)
+
+
+@override_settings(DEBUG=False, ALLOWED_HOSTS=["testserver"])
+class NotFoundPageTests(TestCase):
+    def test_custom_404_page_is_used_and_keeps_the_site_layout(self):
+        response = self.client.get("/definitely/not/here/")
+        self.assertEqual(response.status_code, 404)
+        self.assertContains(response, "We can't find that page", status_code=404)
+        self.assertContains(response, "/definitely/not/here/", status_code=404)      # shows the path
+        self.assertContains(response, reverse("home"), status_code=404)
+        self.assertContains(response, "<nav", status_code=404)                       # navbar is rendered
+
+    def test_missing_article_and_logged_in_user_get_the_same_page(self):
+        user = User.objects.create_user("u", "u@example.com", "S3cure-pass-phrase!")
+        self.client.force_login(user)
+        response = self.client.get(reverse("article_detail", args=[12345]))
+        self.assertContains(response, "We can't find that page", status_code=404)
+        self.assertContains(response, reverse("dashboard"), status_code=404)

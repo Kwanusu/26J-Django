@@ -23,7 +23,7 @@
     <div class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
         <p class="text-xs font-medium uppercase tracking-wide text-slate-500">Engagement</p>
         <p class="mt-1 font-serif text-3xl font-semibold text-slate-900">{{ stats.likes }} <span class="text-base font-normal text-slate-500">likes</span></p>
-        <p class="mt-1 text-xs text-slate-500">{{ stats.ratings }} rating{{ stats.ratings|pluralize }}{% if stats.average_rating %} &middot; avg {{ stats.average_rating|floatformat:1 }}/5{% endif %}</p>
+        <p class="mt-1 text-xs text-slate-500">{{ stats.comments }} comment{{ stats.comments|pluralize }} &middot; {{ stats.ratings }} rating{{ stats.ratings|pluralize }}{% if stats.average_rating %} &middot; avg {{ stats.average_rating|floatformat:1 }}/5{% endif %}</p>
     </div>
 </div>
 

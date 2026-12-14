@@ -3,7 +3,7 @@ from config.images import ImageUploadFormMixin, image_form_field
 from accounts.models import Role
 from accounts.permissions import get_role
 
-from .models import Article, Author
+from .models import Article, Author, Comment
 
 
 class BlogForm(ImageUploadFormMixin, forms.ModelForm):
@@ -45,3 +45,27 @@ class BlogForm(ImageUploadFormMixin, forms.ModelForm):
                 field.widget.attrs["class"] = f"{checkbox_classes} {existing_classes}".strip()
             else:
                 field.widget.attrs["class"] = f"{input_classes} {existing_classes}".strip()
+
+
+class CommentForm(forms.ModelForm):
+    class Meta:
+        model = Comment
+        fields = ["body"]
+        labels = {"body": "Add a comment"}
+        widgets = {
+            "body": forms.Textarea(attrs={
+                "rows": 3,
+                "maxlength": Comment.MAX_LENGTH,
+                "placeholder": "Share your thoughts...",
+                "class": "w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm shadow-sm "
+                         "focus:border-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-500/30",
+            }),
+        }
+
+    def clean_body(self):
+        body = self.cleaned_data["body"].strip()
+        if not body:
+            raise forms.ValidationError("Write something before posting.")
+        if len(body) > Comment.MAX_LENGTH:
+            raise forms.ValidationError(f"Comments are limited to {Comment.MAX_LENGTH} characters.")
+        return body

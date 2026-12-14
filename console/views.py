@@ -16,7 +16,7 @@ from django.views.decorators.http import require_POST
 from accounts.decorators import role_required
 from accounts.models import AuditLog, Profile, Role
 from blogs.engagement import with_engagement
-from blogs.models import Article, Like, Rating, Subscriber
+from blogs.models import Article, Comment, Like, Rating, Subscriber
 
 User = get_user_model()
 admin_only = role_required(Role.ADMIN)
@@ -71,6 +71,7 @@ def home(request):
             "subscribers": Subscriber.objects.count(),
             "new_subscribers": Subscriber.objects.filter(created_at__gte=week_ago).count(),
             "likes": Like.objects.count(),
+            "comments": Comment.objects.count(),
             "ratings": rating_stats["n"],
             "average_rating": rating_stats["avg"],
         },
@@ -168,6 +169,28 @@ def article_delete(request, pk):
     article.delete()
     messages.success(request, f'Deleted "{title}".')
     return _back(request, "console_articles")
+
+
+# --- Comments ----------------------------------------------------------------
+
+@admin_only
+def comments(request):
+    queryset = Comment.objects.select_related("user", "article").order_by("-created_at")
+    q = request.GET.get("q", "").strip()
+    if q:
+        queryset = queryset.filter(Q(body__icontains=q) | Q(user__username__icontains=q)
+                                   | Q(article__title__icontains=q))
+    page, qs = _paginate(request, queryset)
+    return render(request, "console/comments.html", {"page": page, "qs": qs, "q": q})
+
+
+@admin_only
+@require_POST
+def comment_delete(request, pk):
+    comment = get_object_or_404(Comment, pk=pk)
+    comment.delete()
+    messages.success(request, "Comment deleted.")
+    return _back(request, "console_comments")
 
 
 # --- Subscribers -------------------------------------------------------------

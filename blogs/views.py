@@ -12,9 +12,9 @@ from django.utils.http import url_has_allowed_host_and_scheme
 from django.utils import timezone
 import datetime
 from .engagement import attach_user_state, with_engagement
-from .models import Article, Author, Food, Like, Rating
+from .models import Article, Author, Comment, Food, Like, Rating
 from django.db.models import Sum
-from .forms import BlogForm
+from .forms import BlogForm, CommentForm
 from rest_framework import viewsets, permissions
 from rest_framework.views import APIView 
 from rest_framework.response import Response
@@ -115,16 +115,30 @@ def home(request):
     }
     return render(request, 'home.html', context)
 
+def can_delete_comment(user, comment):
+    """Authors of a comment and moderators (admin, editor) may delete it."""
+    return user.is_authenticated and (
+        comment.user_id == user.id or user_has_role(user, Role.ADMIN, Role.EDITOR)
+    )
+
+
 def article_detail(request, pk):
     """Full article with the same like/rating icons as the home cards.
 
     Drafts are only visible to people who may edit them (preview).
     """
+    return _render_article(request, pk)
+
+
+def _render_article(request, pk, comment_form=None, status=200):
     article = get_object_or_404(with_engagement(Article.objects.select_related('author')), pk=pk)
     is_preview = not article.is_published
     if is_preview and not (request.user.is_authenticated and can_edit_article(request.user, article)):
         raise Http404
     article = attach_user_state([article], request.user)[0]
+    comments = list(article.comments.select_related('user__profile'))
+    for comment in comments:
+        comment.can_delete = can_delete_comment(request.user, comment)
     more = Article.objects.filter(is_published=True).exclude(pk=pk).select_related('author').order_by('-published_on', '-id')[:3]
     return render(request, 'article_detail.html', {
         'article': article,
@@ -133,8 +147,36 @@ def article_detail(request, pk):
         'reading_minutes': max(1, round(len(article.body.split()) / 200)),
         'more_articles': more,
         'star_values': STAR_VALUES,
-        'next': request.get_full_path(),
-    })
+        'next': reverse('article_detail', args=[pk]),
+        'comments': comments,
+        'comment_form': comment_form or CommentForm(),
+    }, status=status)
+
+
+@require_POST
+def add_comment(request, pk):
+    if not request.user.is_authenticated:
+        return redirect_to_login(reverse('article_detail', args=[pk]) + '#comments')
+    article = get_object_or_404(Article, pk=pk, is_published=True)
+    form = CommentForm(request.POST)
+    if not form.is_valid():
+        return _render_article(request, pk, comment_form=form, status=400)
+    Comment.objects.create(article=article, user=request.user, body=form.cleaned_data['body'])
+    messages.success(request, 'Your comment was posted.')
+    return redirect(reverse('article_detail', args=[pk]) + '#comments')
+
+
+@require_POST
+def delete_comment(request, pk):
+    if not request.user.is_authenticated:
+        return redirect_to_login(reverse('home'))
+    comment = get_object_or_404(Comment.objects.select_related('article'), pk=pk)
+    if not can_delete_comment(request.user, comment):
+        raise PermissionDenied
+    article_pk = comment.article_id
+    comment.delete()
+    messages.success(request, 'Comment deleted.')
+    return redirect(reverse('article_detail', args=[article_pk]) + '#comments')
 
 
 def about(request):

@@ -20,7 +20,7 @@ def make_user(username, role=Role.VIEWER, **extra):
 
 
 class AccessTests(TestCase):
-    URLS = ["console_home", "console_users", "console_articles", "console_subscribers",
+    URLS = ["console_home", "console_users", "console_articles", "console_comments", "console_subscribers",
             "console_subscribers_export", "console_activity"]
 
     def test_anonymous_goes_to_login(self):

@@ -44,6 +44,57 @@
         {% endif %}
     </div>
     {% endif %}
+
+    <section id="comments" class="mt-12 scroll-mt-24">
+        <h2 class="font-serif text-2xl font-semibold text-slate-900">Comments <span class="text-lg font-normal text-slate-400">({{ comments|length }})</span></h2>
+
+        {% if not is_preview %}
+        {% if user.is_authenticated %}
+        <form method="post" action="{% url 'add_comment' article.pk %}" class="mt-5 space-y-3" novalidate>
+            {% csrf_token %}
+            <label for="{{ comment_form.body.id_for_label }}" class="sr-only">{{ comment_form.body.label }}</label>
+            {{ comment_form.body }}
+            {% for error in comment_form.body.errors %}<p class="text-xs font-medium text-red-600">{{ error }}</p>{% endfor %}
+            <div class="flex items-center justify-between">
+                <span class="text-xs text-slate-400">Be kind. Up to 1000 characters.</span>
+                <button type="submit" class="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-indigo-700">Post comment</button>
+            </div>
+        </form>
+        {% else %}
+        <p class="mt-5 rounded-lg border border-dashed border-slate-300 bg-white px-4 py-4 text-sm text-slate-600">
+            <a href="{% url 'login' %}?next={{ request.path|urlencode }}%23comments" class="font-medium text-indigo-600">Log in</a> or
+            <a href="{% url 'register' %}" class="font-medium text-indigo-600">create an account</a> to join the conversation.
+        </p>
+        {% endif %}
+        {% endif %}
+
+        <ul class="mt-8 space-y-6">
+            {% for comment in comments %}
+            <li class="flex gap-3" id="comment-{{ comment.pk }}">
+                {% if comment.user.profile.avatar_url %}
+                <img src="{{ comment.user.profile.avatar_url }}" alt="" class="h-9 w-9 shrink-0 rounded-full object-cover">
+                {% else %}
+                <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-indigo-100 text-sm font-semibold uppercase text-indigo-700">{{ comment.user.username|slice:":1" }}</span>
+                {% endif %}
+                <div class="min-w-0 flex-1">
+                    <div class="flex flex-wrap items-baseline gap-x-2 text-sm">
+                        <span class="font-semibold text-slate-900">{{ comment.user.get_full_name|default:comment.user.username }}</span>
+                        <time class="text-xs text-slate-400" datetime="{{ comment.created_at|date:'c' }}">{{ comment.created_at|timesince }} ago</time>
+                        {% if comment.can_delete %}
+                        <form method="post" action="{% url 'delete_comment' comment.pk %}" class="ml-auto" onsubmit="return confirm('Delete this comment?')">
+                            {% csrf_token %}
+                            <button type="submit" class="text-xs text-slate-400 hover:text-red-600">Delete</button>
+                        </form>
+                        {% endif %}
+                    </div>
+                    <div class="mt-1 whitespace-pre-line break-words text-sm leading-relaxed text-slate-700">{{ comment.body }}</div>
+                </div>
+            </li>
+            {% empty %}
+            <li class="text-sm text-slate-500">No comments yet. Be the first to share your thoughts.</li>
+            {% endfor %}
+        </ul>
+    </section>
 </article>
 
 {% if more_articles %}

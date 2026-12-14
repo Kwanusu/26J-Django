@@ -9,6 +9,7 @@ def with_engagement(queryset):
     return queryset.annotate(
         like_count=Count("likes", distinct=True),
         rating_count=Count("ratings", distinct=True),
+        comment_count=Count("comments", distinct=True),
         average_rating=Avg("ratings__stars"),
     )
 

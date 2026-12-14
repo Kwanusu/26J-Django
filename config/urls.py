@@ -16,7 +16,9 @@ Including another URLconf
 """
 from django.contrib import admin
 from allauth.urls import build_provider_urlpatterns
+from django.conf import settings
 from django.urls import path, include
+from django.views.defaults import page_not_found
 
 urlpatterns = [
     path('admin/', admin.site.urls),
@@ -31,3 +33,8 @@ urlpatterns = [
     path('', include('blogs.urls')),
 ]
 
+if settings.DEBUG:
+    # With DEBUG on Django shows its technical 404; this route previews the real page.
+    urlpatterns += [
+        path('__404__/', lambda request: page_not_found(request, Exception('preview'))),
+    ]

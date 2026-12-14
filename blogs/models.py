@@ -84,6 +84,23 @@ class Rating(models.Model):
         return f"{self.user} rated {self.article} {self.stars}/5"
 
 
+class Comment(models.Model):
+    """A reader's comment on a published article."""
+
+    MAX_LENGTH = 1000
+
+    article = models.ForeignKey(Article, on_delete=models.CASCADE, related_name="comments")
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="article_comments")
+    body = models.TextField(max_length=MAX_LENGTH)
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+
+    class Meta:
+        ordering = ["created_at"]
+
+    def __str__(self):
+        return f"{self.user} on {self.article}: {self.body[:40]}"
+
+
 class Food(models.Model):
     name = models.CharField(max_length=255)
     calories = models.PositiveIntegerField()
