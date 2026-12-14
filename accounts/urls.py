@@ -19,4 +19,7 @@ urlpatterns = [
     # Password change (logged-in users)
     path('password-change/', auth_views.PasswordChangeView.as_view(), name='password_change'),
     path('password-change/done/', auth_views.PasswordChangeDoneView.as_view(), name='password_change_done'),
+    # Role management
+    path('users/', views.user_list, name='user_list'),
+    path('users/<int:pk>/role/', views.user_role_update, name='user_role_update'),
 ]

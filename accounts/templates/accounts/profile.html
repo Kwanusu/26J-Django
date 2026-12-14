@@ -4,7 +4,7 @@
 {% block auth_heading %}My profile{% endblock %}
 
 {% block auth_content %}
-<p class="mb-4 text-sm text-slate-600">Signed in as <strong>{{ user.username }}</strong></p>
+<p class="mb-4 text-sm text-slate-600">Signed in as <strong>{{ user.username }}</strong> &middot; role: <strong>{{ user.profile.get_role_display }}</strong></p>
 {% include 'accounts/includes/form.html' with submit_label='Save profile' %}
 {% endblock %}
 

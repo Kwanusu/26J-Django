@@ -90,3 +90,11 @@ class OTPForm(forms.Form):
             "placeholder": "123456",
         }),
     )
+
+
+class RoleForm(forms.ModelForm):
+    """Used by admins to change a user's role."""
+
+    class Meta:
+        model = Profile
+        fields = ("role",)
