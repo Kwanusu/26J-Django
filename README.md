@@ -82,7 +82,8 @@ users start as `viewer`. Create a superuser with `createsuperuser`, log in to `/
 
 - `/` â€“ home, `/about/`, `/contact/`, `/counter/`, `/subscribe/`
 - `/accounts/login/`, `/accounts/register/`, `/accounts/profile/`, `/accounts/2fa/setup/`
-- `/accounts/users/` – manage roles (admin only), `/dashboard/` – role-aware article list
+- `/manage/` – admin dashboard (users and roles, articles, subscribers, activity log; `admin` role only)
+- `/dashboard/` – role-aware article list, `/admin/` – Django admin (**superusers only**)
 - `/accounts/google/login/` – Google sign-in (redirect URI: `/accounts/google/login/callback/`)
 - `/v1/blogs/`, `/v1/authors/` â€“ REST API
 - `/api/docs/` â€“ Swagger UI
