@@ -1,0 +1,43 @@
+{% extends 'base.html' %}
+{% load role_tags %}
+
+{% block title %}Dashboard{% endblock %}
+
+{% block content %}
+<div class="mx-auto mt-10 max-w-4xl px-4">
+    <div class="mb-6 flex items-center justify-between">
+        <h1 class="text-2xl font-bold text-slate-900">{{ scope }}</h1>
+        {% if user|has_role:"admin,editor,author" %}
+        <a href="{% url 'add_blog' %}" class="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700">New article</a>
+        {% endif %}
+    </div>
+
+    <div class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
+        <table class="w-full text-left text-sm">
+            <thead class="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
+                <tr><th class="px-4 py-3">Title</th><th class="px-4 py-3">Author</th><th class="px-4 py-3">Status</th><th class="px-4 py-3"></th></tr>
+            </thead>
+            <tbody class="divide-y divide-slate-100">
+                {% for article, editable in rows %}
+                <tr>
+                    <td class="px-4 py-3 font-medium text-slate-900">{{ article.title }}</td>
+                    <td class="px-4 py-3 text-slate-600">{{ article.author }}</td>
+                    <td class="px-4 py-3">{% if article.is_published %}Published{% else %}Draft{% endif %}</td>
+                    <td class="flex justify-end gap-3 px-4 py-3">
+                        {% if editable %}
+                        <a href="{% url 'edit_blog' article.pk %}" class="text-blue-600">Edit</a>
+                        <form method="post" action="{% url 'delete_blog' article.pk %}" onsubmit="return confirm('Delete this article?')">
+                            {% csrf_token %}
+                            <button type="submit" class="text-red-600">Delete</button>
+                        </form>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% empty %}
+                <tr><td colspan="4" class="px-4 py-6 text-center text-slate-500">Nothing here yet.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}

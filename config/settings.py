@@ -155,6 +155,7 @@ LOGOUT_REDIRECT_URL = 'home'
 ROLE_PROTECTED_PATHS = {
     '/accounts/users/': ('admin',),
     '/blogs/add/': ('admin', 'editor', 'author'),
+    '/dashboard/': ('admin', 'editor', 'author', 'viewer'),
 }
 
 REST_FRAMEWORK = {

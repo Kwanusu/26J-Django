@@ -1,11 +1,11 @@
 {% extends 'base.html' %}
 
-{% block title %}Add Blog{% endblock %}
+{% block title %}{{ heading|default:"Add Blog" }}{% endblock %}
 
 {% block content %}
 <div class="mx-auto mt-10 max-w-2xl px-4">
     <div class="rounded-xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
-        <h1 class="mb-6 text-2xl font-bold text-slate-900">Add Blog</h1>
+        <h1 class="mb-6 text-2xl font-bold text-slate-900">{{ heading|default:"Add Blog" }}</h1>
 
         <form method="post" class="space-y-5" novalidate>
             {% csrf_token %}
@@ -16,6 +16,7 @@
                 </div>
             {% endif %}
 
+            {% if form.author %}
             <div>
                 <label for="{{ form.author.id_for_label }}" class="mb-1.5 block text-sm font-semibold text-slate-700">
                     Author
@@ -25,6 +26,7 @@
                     <p class="mt-1.5 text-xs font-medium text-red-600">{{ form.author.errors|striptags }}</p>
                 {% endif %}
             </div>
+            {% endif %}
 
             <div>
                 <label for="{{ form.title.id_for_label }}" class="mb-1.5 block text-sm font-semibold text-slate-700">

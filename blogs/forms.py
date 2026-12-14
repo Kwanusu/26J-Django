@@ -1,4 +1,7 @@
 from django import forms
+from accounts.models import Role
+from accounts.permissions import get_role
+
 from .models import Article, Author
 
 
@@ -15,8 +18,12 @@ class BlogForm(forms.ModelForm):
             "body": forms.Textarea(attrs={"rows": 6}),
         }
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args, user=None, **kwargs):
         super().__init__(*args, **kwargs)
+        # Authors can only write as themselves, so they do not get the picker.
+        self.restrict_to_user = bool(user) and get_role(user) == Role.AUTHOR and not user.is_superuser
+        if self.restrict_to_user:
+            del self.fields["author"]
 
         input_classes = (
             "w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 "

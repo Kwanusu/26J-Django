@@ -7,6 +7,9 @@
         <li><a href="{% url 'counter' %}">Calories</a></li>
         <li><a href="{% url 'subscribe' %}">Subscribe</a></li>
         <li><a href="{% url 'blogs-list' %}">Blogs</a></li>
+        {% if user.is_authenticated %}
+        <li><a href="{% url 'dashboard' %}">Dashboard</a></li>
+        {% endif %}
         {% if user|has_role:"admin,editor,author" %}
         <li><a href="{% url 'add_blog' %}">Add Blog</a></li>
         {% endif %}

@@ -1,6 +1,10 @@
-from django.shortcuts import render, redirect
+from django.shortcuts import get_object_or_404, redirect, render
+from django.contrib.auth.decorators import login_required
+from django.core.exceptions import PermissionDenied
+from django.views.decorators.http import require_POST
 from accounts.decorators import role_required
 from accounts.models import Role
+from accounts.permissions import user_has_role
 from django.http import HttpResponse
 from django.utils import timezone
 import datetime
@@ -184,18 +188,82 @@ def subscribe(request):
 
 
 
+def author_profile_for(user):
+    """The Author row for a user, created on first use."""
+    author = Author.objects.filter(user=user).first()
+    if author is None:
+        author = Author.objects.create(
+            user=user,
+            first_name=user.first_name or user.username,
+            last_name=user.last_name,
+            email=user.email or f"{user.username}@users.invalid",
+        )
+    return author
+
+
+def can_edit_article(user, article):
+    """Admins/editors may edit anything; authors only their own articles."""
+    if user_has_role(user, Role.ADMIN, Role.EDITOR):
+        return True
+    return user_has_role(user, Role.AUTHOR) and article.author.user_id == user.id
+
+
 @role_required(Role.ADMIN, Role.EDITOR, Role.AUTHOR)
 def add_blog(request):
-     if request.method == 'POST':
-          form = BlogForm(request.POST)
-          if form.is_valid():
-                blog = form.save()
-                return redirect('home')
-     else:
-          form = BlogForm()
-     return render(request, 'add_blog.html', {'form': form})  
- 
- 
+    if request.method == 'POST':
+        form = BlogForm(request.POST, user=request.user)
+        if form.is_valid():
+            blog = form.save(commit=False)
+            if form.restrict_to_user:
+                blog.author = author_profile_for(request.user)
+            blog.save()
+            return redirect('dashboard')
+    else:
+        form = BlogForm(user=request.user)
+    return render(request, 'add_blog.html', {'form': form})
+
+
+@login_required
+def dashboard(request):
+    """Role-aware article list: staff see everything, authors their own, viewers the published ones."""
+    user = request.user
+    articles = Article.objects.select_related('author').order_by('-published_on', '-id')
+    if user_has_role(user, Role.ADMIN, Role.EDITOR):
+        scope = "All articles"
+    elif user_has_role(user, Role.AUTHOR):
+        articles = articles.filter(author__user=user)
+        scope = "My articles"
+    else:
+        articles = articles.filter(is_published=True)
+        scope = "Published articles"
+    rows = [(article, can_edit_article(user, article)) for article in articles]
+    return render(request, 'dashboard.html', {'rows': rows, 'scope': scope})
+
+
+@role_required(Role.ADMIN, Role.EDITOR, Role.AUTHOR)
+def edit_blog(request, pk):
+    article = get_object_or_404(Article.objects.select_related('author'), pk=pk)
+    if not can_edit_article(request.user, article):
+        raise PermissionDenied
+    form = BlogForm(request.POST or None, instance=article, user=request.user)
+    if request.method == 'POST' and form.is_valid():
+        form.save()
+        messages.success(request, 'Article updated.')
+        return redirect('dashboard')
+    return render(request, 'add_blog.html', {'form': form, 'heading': 'Edit Blog'})
+
+
+@role_required(Role.ADMIN, Role.EDITOR, Role.AUTHOR)
+@require_POST
+def delete_blog(request, pk):
+    article = get_object_or_404(Article.objects.select_related('author'), pk=pk)
+    if not can_edit_article(request.user, article):
+        raise PermissionDenied
+    article.delete()
+    messages.success(request, 'Article deleted.')
+    return redirect('dashboard')
+
+
 # class BlogListCreateAPIView(APIView):
 #     def get(self, request):
 #         blogs = Article.objects.select_related('author').all()
