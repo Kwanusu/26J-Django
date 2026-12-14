@@ -16,7 +16,7 @@ def register(request):
         form = RegisterForm(request.POST)
         if form.is_valid():
             user = form.save()
-            login(request, user, backend='django.contrib.auth.backends.ModelBackend')
+            login(request, user, backend='accounts.backends.EmailOrUsernameBackend')
             messages.success(request, f'Welcome, {user.username}! Your account has been created.')
             return redirect('home')
     else:

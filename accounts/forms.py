@@ -1,10 +1,19 @@
 from django import forms
 from django.contrib.auth import get_user_model
-from django.contrib.auth.forms import UserCreationForm
+from django.contrib.auth.forms import AuthenticationForm, UserCreationForm
 
 from .models import Profile
 
 User = get_user_model()
+
+
+class LoginForm(AuthenticationForm):
+    """Login form that accepts a username or an email address."""
+
+    username = forms.CharField(
+        label="Username or email",
+        widget=forms.TextInput(attrs={"autofocus": True}),
+    )
 
 
 class RegisterForm(UserCreationForm):
