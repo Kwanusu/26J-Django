@@ -82,6 +82,7 @@ class AuditLog(models.Model):
         LOGOUT = "logout", "Logout"
         LOGIN_FAILED = "login_failed", "Login failed"
         ROLE_CHANGED = "role_changed", "Role changed"
+        ACCOUNT_STATUS = "account_status", "Account status changed"
 
     event = models.CharField(max_length=20, choices=Event.choices)
     user = models.ForeignKey(

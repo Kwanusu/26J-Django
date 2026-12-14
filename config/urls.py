@@ -20,6 +20,7 @@ from django.urls import path, include
 
 urlpatterns = [
     path('admin/', admin.site.urls),
+    path('manage/', include('console.urls')),
     path('accounts/', include('accounts.urls')),
     # Google (and other provider) OAuth endpoints live under /accounts/ so the
     # callback is /accounts/google/login/callback/ (the URI registered with Google).

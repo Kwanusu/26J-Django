@@ -52,7 +52,7 @@ class RoleProtectionTests(TestCase):
         self.client.force_login(make_user("editor", Role.EDITOR))
         self.assertEqual(self.client.get(url).status_code, 403)
         self.client.force_login(make_user("boss", Role.ADMIN))
-        self.assertEqual(self.client.get(url).status_code, 200)
+        self.assertRedirects(self.client.get(url), reverse("console_users"))   # moved to the dashboard
 
     def test_admin_can_change_role(self):
         target = make_user("target")
@@ -80,11 +80,11 @@ class RoleProtectionTests(TestCase):
         self.client.force_login(make_user("viewer"))
         html = self.client.get(reverse("home")).content.decode()
         self.assertNotIn(reverse("add_blog"), html)
-        self.assertNotIn(reverse("user_list"), html)
+        self.assertNotIn(reverse("console_home"), html)
         self.client.force_login(make_user("boss", Role.ADMIN))
         html = self.client.get(reverse("home")).content.decode()
         self.assertIn(reverse("add_blog"), html)
-        self.assertIn(reverse("user_list"), html)
+        self.assertIn(reverse("console_home"), html)
 
 
 class RoleDashboardTests(TestCase):

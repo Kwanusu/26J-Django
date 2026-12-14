@@ -47,4 +47,7 @@ urlpatterns = [
     path('password-change/done/', auth_views.PasswordChangeDoneView.as_view(
         template_name='accounts/password/change_done.html',
     ), name='password_change_done'),
+    # Role management (the UI lives in the admin dashboard, /manage/users/)
+    path('users/', views.user_list, name='user_list'),
+    path('users/<int:pk>/role/', views.user_role_update, name='user_role_update'),
 ]

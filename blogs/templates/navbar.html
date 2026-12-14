@@ -34,7 +34,7 @@
                 <div class="absolute right-0 mt-2 w-52 overflow-hidden rounded-xl border border-slate-200 bg-white py-1 text-sm shadow-lg">
                     <a href="{% url 'profile' %}" class="block px-4 py-2 text-slate-700 hover:bg-slate-50">My profile</a>
                     {% if user|has_role:"admin" %}
-                    <a href="{% url 'user_list' %}" class="block px-4 py-2 text-slate-700 hover:bg-slate-50">Manage roles</a>
+                    <a href="{% url 'console_home' %}" class="block px-4 py-2 text-slate-700 hover:bg-slate-50">Admin dashboard</a>
                     {% endif %}
                     <form method="post" action="{% url 'logout' %}" class="border-t border-slate-100">
                         {% csrf_token %}
@@ -63,7 +63,7 @@
             {% if user.is_authenticated %}
             <li><a href="{% url 'dashboard' %}" class="block rounded-md px-3 py-2 hover:bg-slate-50">Dashboard</a></li>
             {% if user|has_role:"admin,editor,author" %}<li><a href="{% url 'add_blog' %}" class="block rounded-md px-3 py-2 hover:bg-slate-50">Write</a></li>{% endif %}
-            {% if user|has_role:"admin" %}<li><a href="{% url 'user_list' %}" class="block rounded-md px-3 py-2 hover:bg-slate-50">Manage roles</a></li>{% endif %}
+            {% if user|has_role:"admin" %}<li><a href="{% url 'console_home' %}" class="block rounded-md px-3 py-2 hover:bg-slate-50">Admin dashboard</a></li>{% endif %}
             <li><a href="{% url 'profile' %}" class="block rounded-md px-3 py-2 hover:bg-slate-50">My profile ({{ user.username }})</a></li>
             <li>
                 <form method="post" action="{% url 'logout' %}">{% csrf_token %}

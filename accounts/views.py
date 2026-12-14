@@ -4,6 +4,8 @@ from django.contrib.auth import get_user_model, login
 from django.contrib.auth import views as auth_views
 from django.contrib.auth.decorators import login_required
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
+from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_POST
 
 from . import twofactor
@@ -159,22 +161,24 @@ def two_factor_disable(request):
 
 @role_required(Role.ADMIN)
 def user_list(request):
-    """List every user with a control to change their role."""
-    profiles = Profile.objects.select_related('user').order_by('user__username')
-    return render(request, 'accounts/user_list.html', {
-        'profiles': profiles,
-        'roles': Role.choices,
-    })
+    """Role management now lives in the admin dashboard."""
+    return redirect('console_users')
 
 
 @role_required(Role.ADMIN)
 @require_POST
 def user_role_update(request, pk):
     target = get_object_or_404(Profile.objects.select_related('user'), user_id=pk)
+    next_url = request.POST.get('next', '')
+    if not url_has_allowed_host_and_scheme(next_url, allowed_hosts={request.get_host()}):
+        next_url = reverse('console_users')
+    if target.user_id == request.user.id:
+        messages.error(request, "You can't change your own role, so you can't lock yourself out.")
+        return redirect(next_url)
     form = RoleForm(request.POST, instance=target)
     if form.is_valid():
         form.save()
         messages.success(request, f"{target.user.username} is now {target.get_role_display()}.")
     else:
         messages.error(request, 'Choose a valid role.')
-    return redirect('user_list')
+    return redirect(next_url)

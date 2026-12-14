@@ -27,3 +27,12 @@ Anonymous visitors can read published content and nothing else.
 
 Front-end checks are a convenience; the **server-side** checks (views,
 middleware, DRF permissions) are what actually protect data.
+
+## Two kinds of administrator
+
+| Who | Where | Purpose |
+|-----|-------|---------|
+| `admin` role | `/manage/` (custom dashboard) | everyday management: users and roles, article moderation, subscribers, activity log |
+| superuser | `/admin/` (Django admin) | low-level data access and creating the first admin; `is_staff` alone is **not** enough |
+
+`accounts.admin_site.SuperuserAdminSite` enforces the superuser rule.

@@ -49,7 +49,7 @@ SITE_USES_HTTPS = SITE_URL.startswith('https://')
 # Application definition
 
 INSTALLED_APPS = [
-    'django.contrib.admin',
+    'accounts.admin_config.SuperuserAdminConfig',   # django.contrib.admin, superusers only
     'django.contrib.auth',
     'django.contrib.contenttypes',
     'django.contrib.sessions',
@@ -64,6 +64,7 @@ INSTALLED_APPS = [
     'drf_spectacular',
     'blogs',
     'accounts',
+    'console',
 ]
 
 MIDDLEWARE = [
@@ -176,6 +177,7 @@ LOGOUT_REDIRECT_URL = 'home'
 # The longest matching prefix wins.
 ROLE_PROTECTED_PATHS = {
     '/accounts/users/': ('admin',),
+    '/manage/': ('admin',),
     '/blogs/add/': ('admin', 'editor', 'author'),
     '/dashboard/': ('admin', 'editor', 'author', 'viewer'),
 }

@@ -1,0 +1,33 @@
+{% extends 'console/base.html' %}
+
+{% block console_title %}Activity log{% endblock %}
+{% block console_heading %}Activity log{% endblock %}
+
+{% block console_content %}
+<form method="get" class="mb-4 flex flex-wrap gap-2">
+    <input type="search" name="q" value="{{ q }}" placeholder="Search username or IP" class="min-w-0 flex-1 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm focus:border-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-500/30">
+    <select name="event" class="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm">
+        <option value="">All events</option>
+        {% for value, label in events %}<option value="{{ value }}" {% if value == event %}selected{% endif %}>{{ label }}</option>{% endfor %}
+    </select>
+    <button type="submit" class="rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-700">Filter</button>
+</form>
+
+<div class="overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-sm">
+    <table class="w-full min-w-[36rem] text-left text-sm">
+        <thead class="bg-slate-50 text-xs uppercase tracking-wide text-slate-500"><tr><th class="px-4 py-3">When</th><th class="px-4 py-3">Event</th><th class="px-4 py-3">User</th><th class="px-4 py-3">IP</th><th class="px-4 py-3">Detail</th></tr></thead>
+        <tbody class="divide-y divide-slate-100">
+            {% for entry in page %}
+            <tr>
+                <td class="whitespace-nowrap px-4 py-2.5 text-slate-500">{{ entry.created_at|date:"M j, H:i" }}</td>
+                <td class="px-4 py-2.5"><span class="rounded-full px-2 py-0.5 text-xs font-medium {% if entry.event == 'login_failed' %}bg-rose-100 text-rose-700{% elif entry.event == 'login' %}bg-emerald-100 text-emerald-700{% else %}bg-slate-100 text-slate-700{% endif %}">{{ entry.get_event_display }}</span></td>
+                <td class="px-4 py-2.5 font-medium text-slate-900">{{ entry.username|default:"–" }}</td>
+                <td class="px-4 py-2.5 text-slate-500">{{ entry.ip_address|default:"–" }}</td>
+                <td class="px-4 py-2.5 text-slate-500">{{ entry.detail|default:"" }}</td>
+            </tr>
+            {% empty %}<tr><td colspan="5" class="px-4 py-8 text-center text-slate-500">No events.</td></tr>{% endfor %}
+        </tbody>
+    </table>
+</div>
+{% include 'console/_pagination.html' %}
+{% endblock %}
