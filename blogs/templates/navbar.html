@@ -9,6 +9,12 @@
         <li><a href="{% url 'add_blog' %}">Add Blog</a></li>
         {% if user.is_authenticated %}
         <li>Signed in as {{ user.username }}</li>
+        <li>
+            <form method="post" action="{% url 'logout' %}" class="inline">
+                {% csrf_token %}
+                <button type="submit">Log out</button>
+            </form>
+        </li>
         {% else %}
         <li><a href="{% url 'login' %}">Login</a></li>
         <li><a href="{% url 'register' %}">Register</a></li>
