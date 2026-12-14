@@ -5,10 +5,10 @@ Works with any authenticator app (Google Authenticator, Authy, 1Password...).
 import io
 
 import pyotp
+from django.conf import settings
 import qrcode
 import qrcode.image.svg
 
-ISSUER = "Blogs"
 
 
 def new_secret():
@@ -16,7 +16,7 @@ def new_secret():
 
 
 def provisioning_uri(secret, username):
-    return pyotp.TOTP(secret).provisioning_uri(name=username, issuer_name=ISSUER)
+    return pyotp.TOTP(secret).provisioning_uri(name=username, issuer_name=settings.SITE_NAME)
 
 
 def qr_svg(uri):

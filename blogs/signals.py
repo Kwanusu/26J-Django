@@ -27,8 +27,8 @@ def _send_notifications(article):
     recipients = list(Subscriber.objects.values_list("email", flat=True))
     if not recipients:
         return
-    subject = f"New article: {article.title}"
-    body = f"{article.title}\n\n{article.body[:300]}\n\nRead more on the site."
+    subject = f"[{settings.SITE_NAME}] New article: {article.title}"
+    body = f"{article.title}\n\n{article.body[:300]}\n\nRead more: {settings.SITE_URL}/"
     send_mass_mail(
         [(subject, body, settings.DEFAULT_FROM_EMAIL, [email]) for email in recipients],
         fail_silently=True,

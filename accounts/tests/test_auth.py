@@ -65,6 +65,7 @@ class PasswordResetTests(TestCase):
         user = make_user()
         self.client.post(reverse("password_reset"), {"email": user.email})
         self.assertEqual(len(mail.outbox), 1)
+        self.assertIn("http://localhost:8000/accounts/reset/", mail.outbox[0].body)
         link = [w for w in mail.outbox[0].body.split() if "/reset/" in w][0]
         path = "/" + link.split("/", 3)[3]
         response = self.client.get(path, follow=True)          # token -> set-password URL

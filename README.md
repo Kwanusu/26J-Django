@@ -45,9 +45,20 @@ DB_USER=...
 DB_PASSWORD=...
 DB_HOST=localhost
 DB_PORT=5432
-GOOGLE_CLIENT_ID=      # optional, only needed for "Continue with Google"
+SITE_NAME=Sauti                  # brand name shown in titles, navbar and emails
+SITE_URL=http://localhost:8000   # public base URL, used in emailed links
+EMAIL_HOST=smtp.gmail.com        # SMTP, used when DEBUG=False (or EMAIL_BACKEND is set)
+EMAIL_PORT=587
+EMAIL_USE_TLS=True
+EMAIL_HOST_USER=
+EMAIL_HOST_PASSWORD=
+DEFAULT_FROM_EMAIL=Sauti <no-reply@example.com>
+GOOGLE_CLIENT_ID=                # optional, only needed for "Continue with Google"
 GOOGLE_CLIENT_SECRET=
 ```
+
+With `DEBUG=True` emails are printed to the console instead of being sent.
+Other keys in your `.env` (Cloudinary, Maps, M-Pesa) are not used by this project.
 
 Then:
 

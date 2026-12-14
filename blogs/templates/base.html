@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>{% block title %}Sauti{% endblock %}</title>
+    <title>{% block title %}{{ site_name }}{% endblock %}</title>
 
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -51,7 +51,7 @@
     <footer class="border-t border-slate-200 bg-white">
         <div class="mx-auto flex max-w-6xl flex-col gap-6 px-4 py-10 sm:flex-row sm:items-start sm:justify-between sm:px-6">
             <div class="max-w-xs">
-                <a href="{% url 'home' %}" class="font-serif text-xl font-semibold text-slate-900">Sauti</a>
+                <a href="{% url 'home' %}" class="font-serif text-xl font-semibold text-slate-900">{{ site_name }}</a>
                 <p class="mt-2 text-sm text-slate-500">A community publishing platform for writers, readers and local voices.</p>
             </div>
             <div class="grid grid-cols-2 gap-x-12 gap-y-2 text-sm">
@@ -64,7 +64,7 @@
             </div>
         </div>
         <div class="border-t border-slate-100 py-4 text-center text-xs text-slate-400">
-            &copy; {% now "Y" %} Sauti. All rights reserved.
+            &copy; {% now "Y" %} {{ site_name }}. All rights reserved.
         </div>
     </footer>
 </body>
