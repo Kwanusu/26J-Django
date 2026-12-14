@@ -1,0 +1,12 @@
+{% extends 'registration/auth_base.html' %}
+
+{% block title %}Password updated{% endblock %}
+{% block auth_icon %}{% include 'accounts/includes/icon.html' with kind='check' %}{% endblock %}
+{% block auth_heading_class %}text-center{% endblock %}
+{% block auth_heading %}Password updated{% endblock %}
+
+{% block auth_content %}
+<p class="text-center text-sm text-slate-600">Your password has been changed. You can now log in with your new password.</p>
+<a href="{% url 'login' %}" class="mt-6 block w-full rounded-lg bg-indigo-600 px-4 py-2.5 text-center text-sm font-semibold text-white shadow-sm hover:bg-indigo-700">Log in</a>
+{% endblock %}
+

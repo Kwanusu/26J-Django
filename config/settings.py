@@ -166,6 +166,8 @@ SOCIALACCOUNT_PROVIDERS = {
     },
 }
 
+PASSWORD_RESET_TIMEOUT = 60 * 60 * 24   # reset links expire after 24 hours
+
 LOGIN_URL = 'login'
 LOGIN_REDIRECT_URL = 'home'
 LOGOUT_REDIRECT_URL = 'home'

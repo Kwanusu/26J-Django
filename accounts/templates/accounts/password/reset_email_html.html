@@ -1,0 +1,29 @@
+{% autoescape off %}<!DOCTYPE html>
+<html lang="en">
+<body style="margin:0;padding:0;background:#f8fafc;font-family:Arial,Helvetica,sans-serif;color:#334155;">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f8fafc;padding:32px 16px;">
+    <tr><td align="center">
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:480px;background:#ffffff;border:1px solid #e2e8f0;border-radius:12px;">
+        <tr><td style="padding:28px 32px 0 32px;font-family:Georgia,serif;font-size:22px;font-weight:bold;color:#0f172a;">{{ site_name }}</td></tr>
+        <tr><td style="padding:16px 32px 0 32px;font-size:20px;font-weight:bold;color:#0f172a;">Reset your password</td></tr>
+        <tr><td style="padding:12px 32px 0 32px;font-size:15px;line-height:1.6;">
+          Hello {{ user.get_username }},<br><br>
+          We received a request to reset the password for your account. Click the button below to choose a new one.
+        </td></tr>
+        <tr><td style="padding:24px 32px;">
+          <a href="{{ protocol }}://{{ domain }}{% url 'password_reset_confirm' uidb64=uid token=token %}"
+             style="display:inline-block;background:#4f46e5;color:#ffffff;text-decoration:none;font-weight:bold;font-size:15px;padding:12px 24px;border-radius:8px;">Choose a new password</a>
+        </td></tr>
+        <tr><td style="padding:0 32px 8px 32px;font-size:13px;line-height:1.6;color:#64748b;">
+          This link works once and expires in {{ reset_hours }} hours. If the button doesn't work, copy this address into your browser:<br>
+          <span style="word-break:break-all;color:#4f46e5;">{{ protocol }}://{{ domain }}{% url 'password_reset_confirm' uidb64=uid token=token %}</span>
+        </td></tr>
+        <tr><td style="padding:16px 32px 28px 32px;font-size:13px;color:#64748b;border-top:1px solid #f1f5f9;">
+          Didn't request this? You can ignore this email and your password will stay the same.
+        </td></tr>
+      </table>
+    </td></tr>
+  </table>
+</body>
+</html>
+{% endautoescape %}

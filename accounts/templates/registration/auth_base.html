@@ -15,7 +15,8 @@
 </style>
 <div class="mx-auto mt-10 max-w-md px-4">
     <div class="rounded-xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
-        <h1 class="mb-6 text-2xl font-bold text-slate-900">{% block auth_heading %}{% endblock %}</h1>
+        {% block auth_icon %}{% endblock %}
+        <h1 class="mb-6 text-2xl font-bold text-slate-900 {% block auth_heading_class %}{% endblock %}">{% block auth_heading %}{% endblock %}</h1>
         {% block auth_content %}{% endblock %}
     </div>
     <div class="mt-4 text-center text-sm text-slate-600">{% block auth_footer %}{% endblock %}</div>

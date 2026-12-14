@@ -1,0 +1,17 @@
+{% extends 'registration/auth_base.html' %}
+
+{% block title %}Check your email{% endblock %}
+{% block auth_icon %}{% include 'accounts/includes/icon.html' with kind='mail' %}{% endblock %}
+{% block auth_heading_class %}text-center{% endblock %}
+{% block auth_heading %}Check your email{% endblock %}
+
+{% block auth_content %}
+<p class="text-center text-sm text-slate-600">If an account exists for that address, we've sent a link to reset your password.</p>
+<ul class="mt-6 space-y-3 rounded-lg bg-slate-50 p-4 text-sm text-slate-600">
+    <li class="flex gap-2"><span class="font-semibold text-indigo-600">1.</span> Open the email from {{ site_name }} (check your spam folder too).</li>
+    <li class="flex gap-2"><span class="font-semibold text-indigo-600">2.</span> Click the button inside to choose a new password.</li>
+    <li class="flex gap-2"><span class="font-semibold text-indigo-600">3.</span> The link works once and expires in {{ reset_hours }} hours.</li>
+</ul>
+{% if debug %}<p class="mt-4 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">Development mode: the email is printed in the server console instead of being sent.</p>{% endif %}
+{% endblock %}
+{% block auth_footer %}Didn't get it? <a href="{% url 'password_reset' %}" class="font-medium text-indigo-600">Try again</a> &middot; <a href="{% url 'login' %}" class="font-medium text-indigo-600">Back to log in</a>{% endblock %}

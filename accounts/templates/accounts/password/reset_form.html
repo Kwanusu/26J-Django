@@ -1,0 +1,12 @@
+{% extends 'registration/auth_base.html' %}
+
+{% block title %}Forgot your password?{% endblock %}
+{% block auth_icon %}{% include 'accounts/includes/icon.html' with kind='key' %}{% endblock %}
+{% block auth_heading_class %}text-center{% endblock %}
+{% block auth_heading %}Forgot your password?{% endblock %}
+
+{% block auth_content %}
+<p class="mb-6 text-center text-sm text-slate-600">No problem. Enter the email address you registered with and we'll send you a link to choose a new password.</p>
+{% include 'accounts/includes/form.html' with submit_label='Send reset link' %}
+{% endblock %}
+{% block auth_footer %}<a href="{% url 'login' %}" class="font-medium text-indigo-600">&larr; Back to log in</a>{% endblock %}

@@ -77,6 +77,26 @@ class PasswordResetTests(TestCase):
         self.assertTrue(user.check_password("An0ther-long-pass!"))
 
 
+class PasswordResetTemplateTests(TestCase):
+    def test_email_is_multipart_with_html_button_and_subject(self):
+        user = make_user()
+        self.client.post(reverse("password_reset"), {"email": user.email})
+        message = mail.outbox[0]
+        self.assertIn("password", message.subject.lower())
+        html, mimetype = message.alternatives[0]
+        self.assertEqual(mimetype, "text/html")
+        self.assertIn("Choose a new password", html)
+        self.assertIn("/accounts/reset/", html)
+        self.assertIn("24 hours", message.body)
+
+    def test_pages_render_and_invalid_link_explains_itself(self):
+        for name in ("password_reset", "password_reset_done", "password_reset_complete"):
+            self.assertEqual(self.client.get(reverse(name)).status_code, 200, name)
+        response = self.client.get("/accounts/reset/abc/set-password/", follow=True)
+        self.assertContains(response, "Link no longer valid")
+        self.assertContains(self.client.get(reverse("login")), "Forgot password?")
+
+
 class ProfileTests(TestCase):
     def test_profile_update(self):
         user = make_user()

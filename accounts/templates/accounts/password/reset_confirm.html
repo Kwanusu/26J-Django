@@ -1,0 +1,16 @@
+{% extends 'registration/auth_base.html' %}
+
+{% block title %}Choose a new password{% endblock %}
+{% block auth_icon %}{% if validlink %}{% include 'accounts/includes/icon.html' with kind='lock' %}{% else %}{% include 'accounts/includes/icon.html' with kind='alert' %}{% endif %}{% endblock %}
+{% block auth_heading_class %}text-center{% endblock %}
+{% block auth_heading %}{% if validlink %}Choose a new password{% else %}Link no longer valid{% endif %}{% endblock %}
+
+{% block auth_content %}
+{% if validlink %}
+<p class="mb-6 text-center text-sm text-slate-600">Pick a strong password you haven't used elsewhere.</p>
+{% include 'accounts/includes/form.html' with submit_label='Set new password' %}
+{% else %}
+<p class="text-center text-sm text-slate-600">This reset link is invalid, has expired or was already used. Reset links work once and expire after a short time.</p>
+<a href="{% url 'password_reset' %}" class="mt-6 block w-full rounded-lg bg-indigo-600 px-4 py-2.5 text-center text-sm font-semibold text-white shadow-sm hover:bg-indigo-700">Request a new link</a>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,11 @@
+{% extends 'registration/auth_base.html' %}
+
+{% block title %}Change password{% endblock %}
+{% block auth_icon %}{% include 'accounts/includes/icon.html' with kind='lock' %}{% endblock %}
+{% block auth_heading_class %}text-center{% endblock %}
+{% block auth_heading %}Change password{% endblock %}
+
+{% block auth_content %}
+{% include 'accounts/includes/form.html' with submit_label='Change password' %}
+{% endblock %}
+{% block auth_footer %}<a href="{% url 'profile' %}" class="font-medium text-indigo-600">&larr; Back to profile</a>{% endblock %}
