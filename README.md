@@ -27,6 +27,7 @@ same order.
 | 17 | Custom middleware and signals (role rules, audit log, last seen, publish emails) | `accounts/middleware.py`, `accounts/signals.py`, `blogs/signals.py` |
 | 18 | Challenges: auth tests, role dashboard, middleware/signals tests | `accounts/tests/`, `blogs/tests.py`, `/dashboard/` |
 | 19 | Engagement: likes and 1-5 star ratings (unique per user, fetch-enhanced icons, API counts) | `blogs/engagement.py`, `includes/engagement.html`, `Like`/`Rating` |
+| 20 | Image uploads on Cloudinary: profile photo and article cover image | `config/images.py`, `Profile.avatar`, `Article.image` |
 
 ## Setup
 
@@ -46,6 +47,7 @@ DB_USER=...
 DB_PASSWORD=...
 DB_HOST=localhost
 DB_PORT=5432
+CLOUDINARY_URL=                  # cloudinary://<key>:<secret>@<cloud>, enables image uploads
 SITE_NAME=Sauti                  # brand name shown in titles, navbar and emails
 SITE_URL=http://localhost:8000   # public base URL, used in emailed links
 EMAIL_HOST=smtp.gmail.com        # SMTP, used when DEBUG=False (or EMAIL_BACKEND is set)
@@ -59,7 +61,7 @@ GOOGLE_CLIENT_SECRET=
 ```
 
 With `DEBUG=True` emails are printed to the console instead of being sent.
-Other keys in your `.env` (Cloudinary, Maps, M-Pesa) are not used by this project.
+Other keys in your `.env` (Maps, M-Pesa) are not used by this project.
 
 Then:
 
