@@ -1,7 +1,7 @@
 from django.urls import path, include
 from . import views
 # from .views import BlogListCreateAPIView, BlogDetailAPIView, AuthorListAPIView
-from .views import BlogViewSet, AuthorViewSet
+from .views import BlogViewSet, AuthorViewSet, LogoutView
 from rest_framework.routers import DefaultRouter
 from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView
 
@@ -33,4 +33,5 @@ urlpatterns = [
     # path('blogs/', BlogListCreateAPIView.as_view(), name='blog-list-create'),
     # path('blogs/<int:pk>/', BlogDetailAPIView.as_view(), name='blog-detail'),
     # path('authors/', AuthorListAPIView.as_view(), name='author-list'),
+    path('api/logout/', LogoutView.as_view(), name='logout'),
 ]
