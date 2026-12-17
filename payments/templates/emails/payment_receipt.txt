@@ -1,0 +1,8 @@
+Hi {{ name }},
+
+Thank you! Your M-Pesa payment to {{ site_name }} was received.
+
+Amount:         KES {{ payment.amount }}
+M-Pesa receipt: {{ payment.mpesa_receipt }}
+Phone:          {{ payment.phone }}
+Date:           {{ payment.paid_at|date:"j M Y, H:i" }}

@@ -31,6 +31,7 @@ same order.
 | 21 | Custom admin dashboard (`/manage/`) for the admin role; Django admin restricted to superusers; custom password-reset templates | `console/`, `accounts/admin_site.py`, `accounts/templates/accounts/password/` |
 | 22 | Article detail page (full text, cover image, like and star icons, draft preview) | `blogs/views.py::article_detail`, `blogs/templates/article_detail.html` |
 | 23 | Comments on articles (post, owner/moderator delete, admin moderation page) and a custom 404 page | `Comment` model, `blogs/views.py::add_comment`, `blogs/templates/404.html` |
+| 24 | Integrations: email, M-Pesa STK Push, Google Maps | `docs/integrations.md`, `config/emailing.py`, `payments/` |
 
 ## Setup
 
@@ -83,6 +84,7 @@ users start as `viewer`. Create a superuser with `createsuperuser`, log in to `/
 ## Useful URLs
 
 - `/` â€“ home, `/about/`, `/contact/`, `/counter/`, `/subscribe/`
+- `/payments/pay/` (M-Pesa STK Push), `/api/payments/callback/` (Safaricom callback); notes in `docs/integrations.md`
 - `/accounts/login/`, `/accounts/register/`, `/accounts/profile/`, `/accounts/2fa/setup/`
 - `/manage/` – admin dashboard (users and roles, articles, subscribers, activity log; `admin` role only)
 - `/blogs/<id>/` – article page (full text, likes, ratings, comments); `/__404__/` previews the 404 page when `DEBUG=True`

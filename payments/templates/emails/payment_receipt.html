@@ -1,0 +1,13 @@
+<!DOCTYPE html>
+<html lang="en">
+<body style="font-family:Arial,Helvetica,sans-serif;color:#334155;line-height:1.6;">
+  <h2 style="color:#0f172a;">Payment received</h2>
+  <p>Hi {{ name }}, thank you! Your M-Pesa payment to {{ site_name }} was received.</p>
+  <table cellpadding="6" style="border-collapse:collapse;border:1px solid #e2e8f0;">
+    <tr><td><strong>Amount</strong></td><td>KES {{ payment.amount }}</td></tr>
+    <tr><td><strong>M-Pesa receipt</strong></td><td>{{ payment.mpesa_receipt }}</td></tr>
+    <tr><td><strong>Phone</strong></td><td>{{ payment.phone }}</td></tr>
+    <tr><td><strong>Date</strong></td><td>{{ payment.paid_at|date:"j M Y, H:i" }}</td></tr>
+  </table>
+</body>
+</html>

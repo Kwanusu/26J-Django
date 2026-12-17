@@ -1,4 +1,8 @@
+from django.conf import settings
+from django.core.exceptions import ValidationError
+from django.core.validators import validate_email
 from django.shortcuts import get_object_or_404, redirect, render
+from config.emailing import send_templated_email
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
 from django.views.decorators.http import require_POST
@@ -183,6 +187,14 @@ def delete_comment(request, pk):
     return redirect(reverse('article_detail', args=[article_pk]) + '#comments')
 
 
+def _is_valid_email(value):
+    try:
+        validate_email(value)
+    except ValidationError:
+        return False
+    return True
+
+
 def about(request):
     return render(request, 'about.html')
 
@@ -195,10 +207,22 @@ def contact(request):
         email = request.POST.get('email', '').strip()
         message = request.POST.get('message', '').strip()
         
-        if submitted_name and email and message:
-            confirmation = f"Thank you, {submitted_name}. Your message has been received "
+        if not (submitted_name and email and message):
+            confirmation = "Please fill in your name, email and message before submitting."
+        elif not _is_valid_email(email):
+            confirmation = "Please enter a valid email address."
         else:
-            confirmation = "Please fill in your name, email and message before submitting." 
+            # 1) deliver the message to the site owner (Reply goes straight to the visitor)
+            context_email = {'name': submitted_name, 'email': email, 'message': message}
+            delivered = send_templated_email(
+                f'Contact form: {submitted_name}', 'contact_message',
+                settings.CONTACT_RECIPIENT, context_email, reply_to=[email])
+            # 2) acknowledge to the visitor
+            if delivered:
+                send_templated_email('We received your message', 'contact_ack', email, context_email)
+                confirmation = f"Thank you, {submitted_name}. Your message has been sent and we emailed you a copy."
+            else:
+                confirmation = "Sorry, we couldn't send your message right now. Please try again later."
     else: 
         confirmation = None           
     context = {
@@ -207,7 +231,15 @@ def contact(request):
         'confirmation': confirmation,
         'submitted_name': submitted_name,
         'date_of_birth': datetime.date(2026, 10, 25),
-        'today_date': timezone.now()
+        'today_date': timezone.now(),
+        # Google Maps: the template draws the map from these values.
+        'maps_api_key': settings.GOOGLE_MAPS_API_KEY,
+        'office': {
+            'name': settings.OFFICE_NAME,
+            'address': settings.OFFICE_ADDRESS,
+            'lat': settings.OFFICE_LAT,
+            'lng': settings.OFFICE_LNG,
+        },
         }
     
     
@@ -261,6 +293,7 @@ def subscribe(request):
     else:
       subscriber = Subscriber(email=email)
       subscriber.save()
+      send_templated_email('Welcome aboard', 'welcome', email)
       messages.success(request, 'Thank you for subscribing!')
       return redirect('subscribe')
   return render(request, 'subscribe.html')    

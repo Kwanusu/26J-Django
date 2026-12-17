@@ -15,6 +15,7 @@ from pathlib import Path
 from urllib.parse import urlparse
 from datetime import timedelta
 from decouple import config
+import dj_database_url
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -66,10 +67,12 @@ INSTALLED_APPS = [
     'blogs',
     'accounts',
     'console',
+    'payments',
 ]
 
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
+    "whitenoise.middleware.WhiteNoiseMiddleware",
     'django.contrib.sessions.middleware.SessionMiddleware',
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
@@ -112,16 +115,39 @@ WSGI_APPLICATION = 'config.wsgi.application'
 #     }
 # }
 
-DATABASES = {
-    "default": {
-        "ENGINE": "django.db.backends.postgresql",
-        "NAME": config("DB_NAME"),
-        "USER": config("DB_USER"),
-        "PASSWORD": config("DB_PASSWORD"),
-        "HOST": config("DB_HOST", default="localhost"),
-        "PORT": config("DB_PORT", default="5432"),
+# DATABASES = {
+#     "default": {
+#         "ENGINE": "django.db.backends.postgresql",
+#         "NAME": config("DB_NAME"),
+#         "USER": config("DB_USER"),
+#         "PASSWORD": config("DB_PASSWORD"),
+#         "HOST": config("DB_HOST", default="localhost"),
+#         "PORT": config("DB_PORT", default="5432"),
+#     }
+# }
+
+# DATABASE_URL (e.g. a hosted Postgres such as Supabase) wins when set in .env;
+# otherwise fall back to the local Postgres described by the DB_* variables.
+if config("DATABASE_URL", default=""):
+    DATABASES = {
+        "default": dj_database_url.config(
+            default=config("DATABASE_URL"),
+            conn_max_age=600,
+            conn_health_checks=True,
+            ssl_require=not DEBUG,
+        )
     }
-}
+else:
+    DATABASES = {
+        "default": {
+            "ENGINE": "django.db.backends.postgresql",
+            "NAME": config("DB_NAME"),
+            "USER": config("DB_USER"),
+            "PASSWORD": config("DB_PASSWORD"),
+            "HOST": config("DB_HOST", default="localhost"),
+            "PORT": config("DB_PORT", default="5432"),
+        }
+    }
 
 # Password validation
 # https://docs.djangoproject.com/en/6.1/ref/settings/#auth-password-validators
@@ -243,9 +269,18 @@ USE_TZ = True
 # Static files (CSS, JavaScript, Images)
 # https://docs.djangoproject.com/en/6.1/howto/static-files/
 
-STATIC_URL = 'static/'
+STATIC_URL = "static/"
 
+STATIC_ROOT = BASE_DIR / "staticfiles"
 
+STORAGES = {
+    "default": {
+        "BACKEND": "django.core.files.storage.FileSystemStorage",
+    },
+    "staticfiles": {
+        "BACKEND": "whitenoise.storage.CompressedManifestStaticFilesStorage",
+    },
+}
 # Email
 # https://docs.djangoproject.com/en/6.1/topics/email/#topic-email-configuration
 
@@ -266,3 +301,38 @@ EMAIL_HOST_USER = config('EMAIL_HOST_USER', default='')
 EMAIL_HOST_PASSWORD = config('EMAIL_HOST_PASSWORD', default='')
 DEFAULT_FROM_EMAIL = config('DEFAULT_FROM_EMAIL', default=f'{SITE_NAME} <no-reply@localhost>')
 SERVER_EMAIL = config('SERVER_EMAIL', default=DEFAULT_FROM_EMAIL)
+
+
+# Where "Contact us" messages are delivered (defaults to the sending mailbox).
+CONTACT_RECIPIENT = config('CONTACT_RECIPIENT', default=EMAIL_HOST_USER or SERVER_EMAIL)
+
+# Google Maps (contact page). This is a *browser* key: it is visible in the page
+# source, so restrict it by HTTP referrer in Google Cloud Console and enable the
+# "Maps JavaScript API". Office position/address are shown as the map pin.
+GOOGLE_MAPS_API_KEY = config('GOOGLE_MAPS_API_KEY', default='')
+OFFICE_NAME = config('OFFICE_NAME', default=SITE_NAME)
+OFFICE_ADDRESS = config('OFFICE_ADDRESS', default='Nairobi, Kenya')
+OFFICE_LAT = config('OFFICE_LAT', default=-1.2921, cast=float)
+OFFICE_LNG = config('OFFICE_LNG', default=36.8219, cast=float)
+
+# M-Pesa (Safaricom Daraja, Lipa na M-Pesa Online / STK Push).
+MPESA_ENVIRONMENT = config('MPESA_ENVIRONMENT', default='sandbox').strip().lower()   # sandbox | production
+MPESA_CONSUMER_KEY = config('MPESA_CONSUMER_KEY', default='')
+MPESA_CONSUMER_SECRET = config('MPESA_CONSUMER_SECRET', default='')
+MPESA_SHORTCODE = config('MPESA_SHORTCODE', default='174379')
+MPESA_PASSKEY = config('MPESA_PASSKEY', default='')
+# Public HTTPS URL Safaricom calls with the result (use ngrok while developing).
+MPESA_CALLBACK_URL = config('MPESA_CALLBACK_URL', default='').strip()
+# Shared secret appended to the callback URL as ?token=... so only Safaricom's
+# request (which we told the URL to) is accepted.
+MPESA_CALLBACK_SECRET = config('MPESA_CALLBACK_SECRET', default='')
+MPESA_BASE_URL = (
+    'https://api.safaricom.co.ke' if MPESA_ENVIRONMENT == 'production'
+    else 'https://sandbox.safaricom.co.ke'
+)
+
+# Accept requests addressed to the site's own host and to the public callback host
+# (the ngrok address Safaricom posts to), plus localhost for development.
+ALLOWED_HOSTS += ['localhost', '127.0.0.1'] + [
+    host for host in (urlparse(SITE_URL).hostname, urlparse(MPESA_CALLBACK_URL).hostname) if host
+]

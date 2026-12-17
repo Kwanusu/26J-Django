@@ -1,0 +1,5 @@
+Welcome to {{ site_name }}!
+
+Thanks for subscribing. We'll email you whenever a new article is published.
+
+Browse the latest stories: {{ site_url }}/

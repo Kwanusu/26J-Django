@@ -34,6 +34,7 @@ urlpatterns = [
     path('accounts/', include('allauth.socialaccount.urls')),
     # allauth's own account pages, only needed so its internal URL names resolve.
     path('social/', include('allauth.account.urls')),
+    path('', include('payments.urls')),
     path('', include('blogs.urls')),
 ]
 

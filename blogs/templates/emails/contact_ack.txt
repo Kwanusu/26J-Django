@@ -1,0 +1,6 @@
+Hi {{ name }},
+
+Thanks for getting in touch with {{ site_name }}. We received your message and will reply soon.
+
+Your message:
+{{ message }}

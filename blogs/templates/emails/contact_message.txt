@@ -1,0 +1,5 @@
+New message from the {{ site_name }} contact form
+
+From:  {{ name }} <{{ email }}>
+
+{{ message }}

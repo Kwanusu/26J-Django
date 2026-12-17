@@ -12,6 +12,7 @@
             <li><a href="{% url 'about' %}" class="rounded-md px-3 py-2 {% if current == 'about' %}text-indigo-600{% else %}text-slate-600 hover:text-slate-900{% endif %}">About</a></li>
             <li><a href="{% url 'contact' %}" class="rounded-md px-3 py-2 {% if current == 'contact' %}text-indigo-600{% else %}text-slate-600 hover:text-slate-900{% endif %}">Contact</a></li>
             <li><a href="{% url 'subscribe' %}" class="rounded-md px-3 py-2 {% if current == 'subscribe' %}text-indigo-600{% else %}text-slate-600 hover:text-slate-900{% endif %}">Newsletter</a></li>
+            <li><a href="{% url 'payment_pay' %}" class="rounded-md px-3 py-2 {% if current == 'payment_pay' %}text-indigo-600{% else %}text-slate-600 hover:text-slate-900{% endif %}">Support</a></li>
             {% if user.is_authenticated %}
             <li><a href="{% url 'dashboard' %}" class="rounded-md px-3 py-2 {% if current == 'dashboard' %}text-indigo-600{% else %}text-slate-600 hover:text-slate-900{% endif %}">Dashboard</a></li>
             {% endif %}
@@ -60,6 +61,7 @@
             <li><a href="{% url 'about' %}" class="block rounded-md px-3 py-2 hover:bg-slate-50">About</a></li>
             <li><a href="{% url 'contact' %}" class="block rounded-md px-3 py-2 hover:bg-slate-50">Contact</a></li>
             <li><a href="{% url 'subscribe' %}" class="block rounded-md px-3 py-2 hover:bg-slate-50">Newsletter</a></li>
+            <li><a href="{% url 'payment_pay' %}" class="block rounded-md px-3 py-2 hover:bg-slate-50">Support</a></li>
             {% if user.is_authenticated %}
             <li><a href="{% url 'dashboard' %}" class="block rounded-md px-3 py-2 hover:bg-slate-50">Dashboard</a></li>
             {% if user|has_role:"admin,editor,author" %}<li><a href="{% url 'add_blog' %}" class="block rounded-md px-3 py-2 hover:bg-slate-50">Write</a></li>{% endif %}
