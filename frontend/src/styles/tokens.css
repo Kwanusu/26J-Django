@@ -1,0 +1,40 @@
+/* Colour tokens: the whole palette lives here (light and dark). Tailwind reads them in index.css. */
+:root {
+  --paper: #f7f3ea;
+  --paper-sunk: #efe9db;
+  --ink: #1c1b18;
+  --ink-soft: #4b473f;
+  --ink-faint: #756f62;
+  --rule: #d9d1bf;
+  --rule-strong: #1c1b18;
+  --card: #fffdf8;
+  --accent: #c2510b;
+  --accent-hover: #9c3f07;
+  --on-accent: #fff8f0;
+  --danger: #b42318;
+  --focus: #c2510b;
+  --panel-from: #3b1a05;
+  --panel-via: #8a3d09;
+  --panel-to: #dd6a12;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --paper: #151410;
+    --paper-sunk: #1d1b16;
+    --ink: #ece6d6;
+    --ink-soft: #c2bba9;
+    --ink-faint: #958e7d;
+    --rule: #34312a;
+    --rule-strong: #ece6d6;
+    --card: #1d1b16;
+    --accent: #f59a4f;
+    --accent-hover: #ffb77d;
+    --on-accent: #2a1304;
+    --danger: #f08a7c;
+    --focus: #f59a4f;
+    --panel-from: #1f0e03;
+    --panel-via: #5c290a;
+    --panel-to: #a64c0d;
+  }
+}

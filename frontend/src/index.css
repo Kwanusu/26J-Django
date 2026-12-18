@@ -1,0 +1,63 @@
+@import 'tailwindcss';
+@import './styles/tokens.css';
+
+/* Map our colour variables onto Tailwind colour names: bg-paper, text-ink, border-rule ... */
+@theme inline {
+  --color-paper: var(--paper);
+  --color-sunk: var(--paper-sunk);
+  --color-card: var(--card);
+  --color-ink: var(--ink);
+  --color-soft: var(--ink-soft);
+  --color-faint: var(--ink-faint);
+  --color-rule: var(--rule);
+  --color-strong: var(--rule-strong);
+  --color-accent: var(--accent);
+  --color-accent-hover: var(--accent-hover);
+  --color-on-accent: var(--on-accent);
+  --color-danger: var(--danger);
+  --color-focus: var(--focus);
+
+  --font-serif: 'Newsreader Variable', 'Iowan Old Style', 'Palatino Linotype', Georgia, serif;
+  --font-sans: 'IBM Plex Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --animate-shimmer: shimmer 1.6s linear infinite;
+  --container-page: 1120px;
+}
+
+@keyframes shimmer { to { background-position: -200% 0; } }
+
+@layer base {
+  body {
+    @apply bg-paper font-serif text-[1.1875rem] leading-[1.65] text-ink antialiased;
+    font-optical-sizing: auto;
+    text-rendering: optimizeLegibility;
+  }
+  h1, h2, h3 { @apply font-semibold leading-[1.12] tracking-[-0.012em] text-balance; }
+  p { @apply text-pretty; }
+  :focus-visible { @apply rounded-[1px] outline-2 outline-offset-[3px] outline-focus; }
+  ::selection { @apply bg-accent text-on-accent; }
+  button { @apply cursor-pointer; }
+}
+
+/* Patterns used in many places. Everything else is plain utilities in the JSX. */
+@layer components {
+  .label { @apply font-sans text-[0.72rem] font-medium uppercase tracking-[0.12em] text-faint; }
+  .link { @apply text-accent underline decoration-1 underline-offset-[0.2em] hover:text-accent-hover hover:decoration-2; }
+  .linkish { @apply cursor-pointer border-0 bg-transparent p-0 font-sans text-[0.8125rem] underline underline-offset-[0.2em]; }
+  .byline { @apply mt-4 flex flex-wrap gap-x-[0.9rem] gap-y-1 font-sans text-[0.8125rem] text-faint; }
+  .byline > strong { @apply font-medium text-ink; }
+  .byline > * + *::before { content: '\00b7'; @apply mr-[0.9rem] text-rule; }
+  .btn { @apply inline-flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-accent bg-accent px-6 py-3 text-center font-sans text-[0.9375rem] font-medium text-on-accent no-underline shadow-sm transition-colors hover:border-accent-hover hover:bg-accent-hover hover:text-on-accent disabled:cursor-not-allowed disabled:opacity-55; }
+  .btn-ghost { @apply border-rule bg-transparent text-ink shadow-none hover:border-ink hover:bg-ink hover:text-paper; }
+  .field-label { @apply mb-1.5 block font-sans text-[0.875rem] font-medium text-ink; }
+  .field-input { @apply w-full rounded-xl border border-transparent bg-sunk px-4 py-3 font-sans text-[1rem] placeholder:text-faint focus:border-accent focus:bg-card focus:ring-4 focus:ring-accent/15 focus:outline-none aria-[invalid=true]:border-danger; }
+  .field-area { @apply min-h-[22rem] w-full resize-y rounded-xl border border-transparent bg-sunk p-4 text-[1.1875rem] leading-[1.6] focus:border-accent focus:bg-card focus:ring-4 focus:ring-accent/15 focus:outline-none; }
+  .auth-panel { background: linear-gradient(155deg, var(--panel-from) 0%, var(--panel-via) 55%, var(--panel-to) 100%); }
+  .field-hint { @apply mt-1 font-sans text-[0.8rem] text-faint; }
+  .field-error { @apply mt-1 font-sans text-[0.82rem] text-danger; }
+  .skeleton { @apply animate-shimmer bg-[linear-gradient(90deg,var(--paper-sunk),var(--rule),var(--paper-sunk))] bg-[length:200%_100%]; }
+  .dropcap > p:first-child::first-letter { @apply float-left pr-[0.12em] pt-[0.06em] text-[3.3em] font-semibold leading-[0.8] text-ink; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+}
