@@ -1,5 +1,7 @@
 # 26J Django – Class Notes
 
+> **Start here:** the step-by-step course guides are in [`docs/README.md`](docs/README.md).
+
 Teaching notes and working code from the Django class. The project is a blog
 platform (`blogs` app) built up lesson by lesson; the git history follows the
 same order.
@@ -62,10 +64,13 @@ EMAIL_HOST_PASSWORD=
 DEFAULT_FROM_EMAIL=Sauti <no-reply@example.com>
 GOOGLE_CLIENT_ID=                # optional, only needed for "Continue with Google"
 GOOGLE_CLIENT_SECRET=
+GOOGLE_MAPS_API_KEY=            # contact-page map (see docs/integrations.md)
+MPESA_ENVIRONMENT=sandbox        # M-Pesa keys: see docs/integrations.md
+# DATABASE_URL=                 # optional hosted Postgres; overrides DB_* when set
 ```
 
 With `DEBUG=True` emails are printed to the console instead of being sent.
-Other keys in your `.env` (Maps, M-Pesa) are not used by this project.
+Email, Google Maps and M-Pesa keys are covered in `docs/integrations.md`.
 
 Then:
 
@@ -86,10 +91,10 @@ users start as `viewer`. Create a superuser with `createsuperuser`, log in to `/
 - `/` – home, `/about/`, `/contact/`, `/counter/`, `/subscribe/`
 - `/payments/pay/` (M-Pesa STK Push), `/api/payments/callback/` (Safaricom callback); notes in `docs/integrations.md`
 - `/accounts/login/`, `/accounts/register/`, `/accounts/profile/`, `/accounts/2fa/setup/`
-- `/manage/` � admin dashboard (users and roles, articles, subscribers, activity log; `admin` role only)
-- `/blogs/<id>/` � article page (full text, likes, ratings, comments); `/__404__/` previews the 404 page when `DEBUG=True`
-- `/dashboard/` � role-aware article list, `/admin/` � Django admin (**superusers only**)
-- `/accounts/google/login/` � Google sign-in (redirect URI: `/accounts/google/login/callback/`)
+- `/manage/` – admin dashboard (users and roles, articles, subscribers, activity log; `admin` role only)
+- `/blogs/<id>/` – article page (full text, likes, ratings, comments); `/__404__/` previews the 404 page when `DEBUG=True`
+- `/dashboard/` – role-aware article list, `/admin/` – Django admin (**superusers only**)
+- `/accounts/google/login/` – Google sign-in (redirect URI: `/accounts/google/login/callback/`)
 - `/v1/blogs/`, `/v1/authors/` – REST API
 - `/api/docs/` – Swagger UI
 - `/admin/` – Django admin
