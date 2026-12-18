@@ -1,7 +1,7 @@
 from django.urls import path, include
 from . import views
 # from .views import BlogListCreateAPIView, BlogDetailAPIView, AuthorListAPIView
-from .views import BlogViewSet, AuthorViewSet, LogoutView
+from .views import BlogViewSet, AuthorViewSet, LogoutView, OfficeLocationView
 from rest_framework.routers import DefaultRouter
 from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView
 from drf_yasg import openapi
@@ -52,4 +52,5 @@ urlpatterns = [
     # path('authors/', AuthorListAPIView.as_view(), name='author-list'),
     # Named api_logout: the site's own logout (accounts/urls.py) already owns the name 'logout'.
     path('api/logout/', LogoutView.as_view(), name='api_logout'),
+    path('api/location/', OfficeLocationView.as_view(), name='api_location'),
 ]

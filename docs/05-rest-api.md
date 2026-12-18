@@ -876,6 +876,23 @@ unique, because `{% url %}` and `reverse()` look a name up project-wide; see
 
 The footer of every page links to both viewers.
 
+#### Endpoints beyond articles
+
+The docs also cover the integrations from [integrations.md](integrations.md), under their own tags:
+
+| Tag | Endpoints |
+|---|---|
+| Blogs, Authors | `/v1/blogs/`, `/v1/authors/` |
+| Auth | `/api/token/...`, `/api/logout/`, `/api/auth/google/` (Google ID token to JWT) |
+| Payments | `/api/payments/stk-push/`, `/api/payments/{id}/`, `/api/payments/callback/` (M-Pesa) |
+| Maps | `/api/location/` |
+
+Rule of thumb for adding any endpoint: write it as a DRF view with a serializer, then
+describe it for **both** generators (`@extend_schema` and `@swagger_auto_schema`), and
+add it to the "appears in both schemas" test (`payments/tests.py`,
+`PaymentAndGoogleDocsTests`). Plain Django views (`JsonResponse`) are invisible to both
+generators, which is how these endpoints were missing at first.
+
 > **Why two libraries, and the trade-off.** drf-spectacular's ReDoc page loads the
 > ReDoc JavaScript from a CDN as `redoc@latest`. That tag jumped to a new major
 > version (ReDoc 3) and the page rendered blank, whereas drf-yasg bundles its own

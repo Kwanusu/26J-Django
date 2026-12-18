@@ -131,3 +131,65 @@ class PaymentFlowTests(TestCase):
         payment = Payment.objects.create(user=self.user, phone='254712345678', amount=50)
         data = self.client.get(reverse('payment_status_api', args=[payment.pk])).json()
         self.assertEqual((data['status'], data['final']), ('pending', False))
+
+
+@override_settings(**SETTINGS)
+class PaymentApiTests(TestCase):
+    """The JSON API used by a separate front end (JWT instead of the session)."""
+
+    def setUp(self):
+        from rest_framework_simplejwt.tokens import RefreshToken
+        self.user = get_user_model().objects.create_user('amina', 'amina@example.com', 'pw-12345-xyz')
+        self.auth = {'HTTP_AUTHORIZATION': f'Bearer {RefreshToken.for_user(self.user).access_token}'}
+
+    def _post(self, data, **extra):
+        return self.client.post(reverse('api_payment_create'), data, content_type='application/json', **extra)
+
+    def test_requires_a_token(self):
+        self.assertEqual(self._post({'phone': '0712345678', 'amount': 50}).status_code, 401)
+
+    @mock.patch('payments.services.mpesa.stk_push', return_value={'MerchantRequestID': 'm1', 'CheckoutRequestID': 'ws_CO_9'})
+    def test_start_then_check_payment(self, push):
+        response = self._post({'phone': '0712 345 678', 'amount': 75}, **self.auth)
+        self.assertEqual(response.status_code, 201)
+        body = response.json()
+        self.assertEqual((body['phone'], body['amount'], body['status']), ('254712345678', 75, 'pending'))
+        push.assert_called_once()
+        detail = self.client.get(reverse('api_payment_detail', args=[body['id']]), **self.auth)
+        self.assertEqual(detail.json()['status'], 'pending')
+
+    def test_validation_errors(self):
+        self.assertEqual(self._post({'phone': '123', 'amount': 50}, **self.auth).status_code, 400)
+        self.assertEqual(self._post({'phone': '0712345678', 'amount': 0}, **self.auth).status_code, 400)
+        self.assertFalse(Payment.objects.exists())
+
+    @mock.patch('payments.services.mpesa.stk_push', side_effect=mpesa.MpesaError('Daraja is down'))
+    def test_daraja_failure_is_a_502_and_recorded(self, _):
+        response = self._post({'phone': '0712345678', 'amount': 50}, **self.auth)
+        self.assertEqual(response.status_code, 502)
+        self.assertEqual(response.json()['detail'], 'Daraja is down')
+        self.assertEqual(Payment.objects.get().status, 'failed')
+
+    def test_payments_are_private_to_their_owner(self):
+        from rest_framework_simplejwt.tokens import RefreshToken
+        payment = Payment.objects.create(user=self.user, phone='254712345678', amount=50)
+        other = get_user_model().objects.create_user('bob', 'bob@example.com', 'pw-12345-xyz')
+        bob = {'HTTP_AUTHORIZATION': f'Bearer {RefreshToken.for_user(other).access_token}'}
+        self.assertEqual(self.client.get(reverse('api_payment_detail', args=[payment.pk]), **bob).status_code, 404)
+        self.assertEqual(self.client.get(reverse('api_payment_detail', args=[payment.pk])).status_code, 401)
+
+
+class PaymentAndGoogleDocsTests(TestCase):
+    """The new endpoints must appear in BOTH documentation generators."""
+
+    PATHS = ['/api/payments/stk-push/', '/api/payments/callback/', '/api/payments/{id}/', '/api/auth/google/', '/api/location/']
+
+    def test_in_swagger_schema(self):
+        paths = self.client.get(reverse('schema'), {'format': 'json'}).json()['paths']
+        for path in self.PATHS:
+            self.assertIn(path, paths, path)
+
+    def test_in_redoc_schema(self):
+        paths = self.client.get(reverse('redoc'), {'format': 'openapi'}).json()['paths']
+        for path in self.PATHS:
+            self.assertIn(path, paths, path)

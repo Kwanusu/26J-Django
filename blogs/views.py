@@ -24,6 +24,7 @@ from rest_framework import viewsets, permissions
 from rest_framework.views import APIView 
 from rest_framework.response import Response
 from .serializers import AuthorSerializer, ArticleSerializer
+from drf_yasg.utils import swagger_auto_schema
 from drf_spectacular.utils import extend_schema, extend_schema_view, OpenApiParameter, OpenApiResponse
 from rest_framework import status, exceptions
 from django.db import IntegrityError
@@ -571,6 +572,38 @@ class AuthorViewSet(viewsets.ModelViewSet):
     serializer_class = AuthorSerializer
     permission_classes = [StaffOrReadOnlyPermission]
     pagination_class = StandardPagination
+
+
+class OfficeLocationSerializer(serializers.Serializer):
+    name = serializers.CharField()
+    address = serializers.CharField()
+    lat = serializers.FloatField()
+    lng = serializers.FloatField()
+    directions_url = serializers.URLField(help_text='Opens Google Maps directions to the office (needs no API key).')
+
+
+class OfficeLocationView(APIView):
+    permission_classes = [AllowAny]
+    serializer_class = OfficeLocationSerializer
+
+    @extend_schema(
+        tags=["Maps"],
+        summary="Office location (Google Maps)",
+        description="The coordinates behind the contact-page map. A separate front end can feed `lat`/`lng` to its own "
+                    "Google Map. The Maps API key is not returned: configure it in the front end, restricted by referrer.",
+        responses=OfficeLocationSerializer,
+    )
+    @swagger_auto_schema(tags=["Maps"], operation_summary="Office location (Google Maps)",
+                         operation_description="Coordinates behind the contact-page map.",
+                         responses={200: OfficeLocationSerializer})
+    def get(self, request):
+        return Response({
+            'name': settings.OFFICE_NAME,
+            'address': settings.OFFICE_ADDRESS,
+            'lat': settings.OFFICE_LAT,
+            'lng': settings.OFFICE_LNG,
+            'directions_url': f'https://www.google.com/maps/dir/?api=1&destination={settings.OFFICE_LAT},{settings.OFFICE_LNG}',
+        })
 
 
 class LogoutSerializer(serializers.Serializer):

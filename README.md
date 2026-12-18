@@ -89,7 +89,7 @@ users start as `viewer`. Create a superuser with `createsuperuser`, log in to `/
 ## Useful URLs
 
 - `/` – home, `/about/`, `/contact/`, `/counter/`, `/subscribe/`
-- `/payments/pay/` (M-Pesa STK Push), `/api/payments/callback/` (Safaricom callback); notes in `docs/integrations.md`
+- `/payments/pay/` (M-Pesa STK Push page); API: `/api/payments/stk-push/`, `/api/payments/{id}/`, `/api/payments/callback/` (Safaricom), `/api/auth/google/` (Google ID token to JWT), `/api/location/`; notes in `docs/integrations.md`
 - `/accounts/login/`, `/accounts/register/`, `/accounts/profile/`, `/accounts/2fa/setup/`
 - `/manage/` – admin dashboard (users and roles, articles, subscribers, activity log; `admin` role only)
 - `/blogs/<id>/` – article page (full text, likes, ratings, comments); `/__404__/` previews the 404 page when `DEBUG=True`

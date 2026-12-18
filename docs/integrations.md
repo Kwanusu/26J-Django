@@ -49,6 +49,7 @@ All variables used here:
 | `MPESA_SHORTCODE`, `MPESA_PASSKEY` | the paybill/till and its STK passkey |
 | `MPESA_CALLBACK_URL` | public URL Safaricom posts the result to |
 | `MPESA_CALLBACK_SECRET` | shared secret that proves the callback is genuine |
+| `GOOGLE_CLIENT_ID` | also used to validate Google ID tokens in `POST /api/auth/google/` |
 
 > `DARAJA_CALLBACK_URL` in `.env` is an unused placeholder; the code reads `MPESA_CALLBACK_URL`.
 
@@ -175,8 +176,9 @@ MPESA_CALLBACK_URL=https://<your-subdomain>.ngrok-free.dev/api/payments/callback
 |------|----------------|
 | `payments/models.py` | `Payment` table: who, how much, status, receipt, Safaricom ids |
 | `payments/mpesa.py` | **only** place that talks HTTP to Daraja: token, STK push, status query, phone formatting |
-| `payments/services.py` | `apply_result()`: turns a result into a Payment update (used by callback *and* status query) |
-| `payments/views.py` | `pay` (form), `status_page`, `status_api` (JSON), `mpesa_callback` |
+| `payments/services.py` | the business logic, shared by pages and API: `start_payment()` (create + STK push), `apply_result()` (a result becomes a Payment update; used by the callback *and* the status query), `refresh_if_stale()` (ask Safaricom when no callback arrived) |
+| `payments/views.py` | the web pages: `pay` (form), `status_page`, `status_api` (session JSON for the polling page) |
+| `payments/api.py` + `serializers.py` | the documented JSON API: `StkPushView`, `PaymentDetailView`, and `MpesaCallbackView` (Safaricom's webhook) |
 | `payments/templates/payments/status.html` | JavaScript that polls the status endpoint |
 
 #### a) Access token (`mpesa.get_access_token`)
@@ -207,7 +209,7 @@ so we normalise and validate **on the server**.
 The reply contains `CheckoutRequestID`, **the id that ties everything together**.
 We save it on the `Payment` row. `ResponseCode "0"` means only *"prompt sent"*, **not** "paid".
 
-#### d) The callback (`views.mpesa_callback`)
+#### d) The callback (`api.MpesaCallbackView`)
 
 Safaricom POSTs JSON like:
 
@@ -314,10 +316,124 @@ Right-click your place in Google Maps and click the numbers at the top of the me
 
 ---
 
+## 4. The API reference (Swagger UI and ReDoc)
+
+Each integration is also exposed as a JSON endpoint, so a separate front end (React,
+Vue, a mobile app) can use it. All of them appear in the interactive docs at
+[`/api/docs/`](http://127.0.0.1:8000/api/docs/) (Swagger UI) and the reference at
+[`/api/redoc/`](http://127.0.0.1:8000/api/redoc/) (ReDoc), grouped under the tags
+**Payments**, **Auth** and **Maps**. See [guide 05](05-rest-api.md), section 9, for
+how the docs are generated.
+
+| Method and URL | Tag | Auth | What it does |
+|---|---|---|---|
+| `POST /api/payments/stk-push/` | Payments | JWT | start an M-Pesa payment; returns the pending payment (`201`) |
+| `GET /api/payments/{id}/` | Payments | JWT, owner only | current status; asks Safaricom if no callback arrived |
+| `POST /api/payments/callback/?token=...` | Payments | shared-secret token | Safaricom's result webhook (not for your front end) |
+| `POST /api/auth/google/` | Auth | none | exchange a Google ID token for this site's JWTs |
+| `GET /api/location/` | Maps | none | the office coordinates behind the contact-page map |
+
+Every payment endpoint calls the same `payments/services.py` functions as the web
+pages (`start_payment`, `refresh_if_stale`, `apply_result`). **Design rule:** the
+HTML view and the API view are thin wrappers; the business logic lives once, in a
+service module. That is why the API took very little new code.
+
+### Payments API walk-through
+
+First get a token (see guide 05, section 7):
+
+```bash
+curl -X POST http://127.0.0.1:8000/api/token/ -H "Content-Type: application/json" \
+     -d '{"username": "amina", "password": "..."}'      # copy the "access" value
+```
+
+Start a payment:
+
+```bash
+curl -X POST http://127.0.0.1:8000/api/payments/stk-push/ \
+     -H "Authorization: Bearer <access>" -H "Content-Type: application/json" \
+     -d '{"phone": "0712345678", "amount": 50}'
+```
+
+```json
+{"id": 7, "phone": "254712345678", "amount": 50, "status": "pending",
+ "result_desc": "", "mpesa_receipt": "", "paid_at": null, "created_at": "2026-12-18T10:30:15+03:00"}
+```
+
+A `201` only means the **prompt was sent**. Poll until `status` is no longer `pending`:
+
+```bash
+curl http://127.0.0.1:8000/api/payments/7/ -H "Authorization: Bearer <access>"
+```
+
+| Status code | Meaning |
+|---|---|
+| `201` | prompt sent |
+| `400` | bad phone number or amount (the body says which field) |
+| `401` | missing or expired access token |
+| `404` | no such payment, **or it belongs to someone else** (we never reveal which) |
+| `502` | Daraja rejected the request or could not be reached |
+
+The callback is documented too, because a webhook is an API: the docs show the exact
+JSON Safaricom sends (`Body.stkCallback...`), the required `token` query parameter and the
+`{"ResultCode": 0, "ResultDesc": "Accepted"}` answer. Its serializers
+(`payments/serializers.py`) exist only to describe that body; the view still parses it
+by hand, because it must acknowledge even malformed requests.
+
+### Google API walk-through
+
+The website uses the **redirect flow** from django-allauth (guide 07):
+`/accounts/google/login/` sends the browser to Google and back. A separate front end
+cannot follow redirects like that, so it uses Google's own sign-in button, which hands the
+front end an **ID token** (a signed proof of who signed in). The front end sends it here:
+
+```bash
+curl -X POST http://127.0.0.1:8000/api/auth/google/ \
+     -H "Content-Type: application/json" -d '{"id_token": "<token from Google>"}'
+```
+
+```json
+{"access": "eyJ...", "refresh": "eyJ...", "user": {"id": 4, "username": "ada", "email": "ada@example.com"}}
+```
+
+What `accounts/api.py` does, step by step:
+
+1. Asks Google to validate the token (`oauth2.googleapis.com/tokeninfo`). Never trust a token you have not verified.
+2. Checks the **audience**: the token must have been issued for *our* `GOOGLE_CLIENT_ID`. A valid token minted for someone else's app is rejected. This is the classic mistake in Google sign-in code.
+3. Checks the issuer is Google and the email is **verified**.
+4. Finds the user by email, or creates one with an unusable password (the `Profile` is created by the signal, guide 08).
+5. Refuses with `403` if the account has two-factor authentication on, so 2FA cannot be bypassed through the API.
+6. Returns a JWT pair, exactly like `/api/token/`.
+
+| Status code | Meaning |
+|---|---|
+| `200` | signed in |
+| `400` | no `id_token` in the body |
+| `401` | Google rejected the token, wrong audience/issuer, or unverified email |
+| `403` | account disabled, or 2FA enabled |
+| `503` | `GOOGLE_CLIENT_ID` not set, or Google unreachable |
+
+### Maps API
+
+`GET /api/location/` returns `name`, `address`, `lat`, `lng` and a `directions_url`. It
+deliberately does **not** return the Maps API key: the front end has its own key,
+restricted by referrer (section 3).
+
+### Documenting your own endpoints
+
+Every endpoint above carries two decorators because the docs come from two generators
+(guide 05, section 9): `@extend_schema` for Swagger UI and `@swagger_auto_schema` for
+ReDoc. If an endpoint is missing from a page, check that it is a DRF view
+(`APIView`/`GenericAPIView`, not a plain Django view) and that its serializer is named in
+the decorator. The tests in `payments/tests.py` (`PaymentAndGoogleDocsTests`) fail if one
+of these endpoints disappears from either page.
+
+---
+
 ## Testing
 
 ```
-python manage.py test payments blogs.test_email_maps
+python manage.py test payments accounts.tests.test_google_api blogs.test_email_maps
 ```
 
 * Django swaps the email backend for an in-memory **outbox** in tests: assert on `mail.outbox`, nothing is sent.

@@ -273,6 +273,24 @@ SocialAccount.objects.values("provider", "user__username", "user__email")
 
 6. Open `/admin/` (superuser only in this project) -> *Social accounts* to see the link row.
 
+## A7. Google sign-in for a separate front end (the API)
+
+Everything above is the **redirect flow**: the browser leaves your site, signs in at
+Google and returns to `/accounts/google/login/callback/`. A React or mobile front end
+usually signs in with Google's own button and receives an **ID token** instead. For
+that, the project has `POST /api/auth/google/` (`accounts/api.py`), documented in
+Swagger UI and ReDoc under the **Auth** tag:
+
+```
+front end ──(Google button)──▶ Google ──▶ ID token ──▶ POST /api/auth/google/ ──▶ our JWT pair
+```
+
+The view validates the token with Google, checks it was issued for *our*
+`GOOGLE_CLIENT_ID` (never accept a valid token minted for another app), requires a
+verified email, finds or creates the user, and refuses accounts with 2FA enabled
+(`403`). Full walk-through with curl and status codes: [integrations.md](integrations.md),
+section 4.
+
 ---
 
 # Part B - Two-factor authentication with TOTP

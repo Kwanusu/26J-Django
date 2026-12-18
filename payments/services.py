@@ -1,14 +1,55 @@
 """Business logic that turns Daraja results into Payment rows (shared by the callback and the status check)."""
+from datetime import datetime, timedelta
+
+from django.conf import settings
 from django.db import transaction
 from django.utils import timezone
-from datetime import datetime
 
 from config.emailing import send_templated_email
+from . import mpesa
 from .models import Payment
+
+QUERY_AFTER = timedelta(seconds=20)   # ask Daraja directly if no callback by then
 
 # ResultCode 0 = paid. 1032 = customer cancelled. Everything else is a failure
 # (1 insufficient funds, 1037 phone unreachable/timeout, 2001 wrong PIN, ...).
 CANCELLED_CODES = {1032}
+
+
+def start_payment(user, phone, amount):
+    """Create a Payment and trigger the STK Push. Shared by the web form and the JSON API.
+
+    `phone` must already be normalised (2547XXXXXXXX). Returns the Payment; on a
+    Daraja failure the Payment is saved as FAILED and mpesa.MpesaError is re-raised.
+    """
+    payment = Payment.objects.create(
+        user=user, phone=phone, amount=amount,
+        account_reference=settings.SITE_NAME[:12], description='Support',
+    )
+    try:
+        data = mpesa.stk_push(payment.phone, payment.amount, payment.account_reference, payment.description)
+    except mpesa.MpesaError as exc:
+        payment.status = Payment.Status.FAILED
+        payment.result_desc = str(exc)[:255]
+        payment.save(update_fields=['status', 'result_desc', 'updated_at'])
+        raise
+    payment.merchant_request_id = data['MerchantRequestID']
+    payment.checkout_request_id = data['CheckoutRequestID']
+    payment.save(update_fields=['merchant_request_id', 'checkout_request_id', 'updated_at'])
+    return payment
+
+
+def refresh_if_stale(payment):
+    """If no callback arrived after QUERY_AFTER, ask Safaricom directly. Returns the fresh Payment."""
+    if payment.is_final or not payment.checkout_request_id or timezone.now() - payment.created_at <= QUERY_AFTER:
+        return payment
+    try:
+        result = mpesa.stk_query(payment.checkout_request_id)
+    except mpesa.MpesaError:
+        return payment      # still processing; the next poll tries again
+    apply_result(payment.checkout_request_id, result['ResultCode'], result.get('ResultDesc', ''))
+    payment.refresh_from_db()
+    return payment
 
 
 def _metadata(item_list):

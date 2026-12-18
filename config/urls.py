@@ -19,6 +19,7 @@ from allauth.urls import build_provider_urlpatterns
 from django.conf import settings
 from django.urls import path, include
 from django.views.defaults import page_not_found
+from accounts.api import GoogleLoginView
 from rest_framework_simplejwt.views import TokenObtainPairView, TokenRefreshView, TokenVerifyView
 
 urlpatterns = [
@@ -28,6 +29,7 @@ urlpatterns = [
     path('api/token/', TokenObtainPairView.as_view(), name='token_obtain_pair'),
     path('api/token/refresh/', TokenRefreshView.as_view(), name='token_refresh'),
     path('api/token/verify/', TokenVerifyView.as_view(), name='token_verify'),
+    path('api/auth/google/', GoogleLoginView.as_view(), name='api_google_login'),
     # Google (and other provider) OAuth endpoints live under /accounts/ so the
     # callback is /accounts/google/login/callback/ (the URI registered with Google).
     path('accounts/', include(build_provider_urlpatterns())),

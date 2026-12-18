@@ -185,11 +185,12 @@ SITE_ID = 1
 ACCOUNT_EMAIL_VERIFICATION = 'none'
 ACCOUNT_ADAPTER = 'accounts.adapters.AccountAdapter'   # pauses Google logins for the 2FA code
 ACCOUNT_DEFAULT_HTTP_PROTOCOL = 'https' if SITE_USES_HTTPS else 'http'
+GOOGLE_CLIENT_ID = config('GOOGLE_CLIENT_ID', default='')   # also used to validate Google ID tokens (accounts/api.py)
 SOCIALACCOUNT_LOGIN_ON_GET = True   # skip the intermediate confirmation page
 SOCIALACCOUNT_PROVIDERS = {
     'google': {
         'APP': {
-            'client_id': config('GOOGLE_CLIENT_ID', default=''),
+            'client_id': GOOGLE_CLIENT_ID,
             'secret': config('GOOGLE_CLIENT_SECRET', default=''),
             'key': '',
         },
