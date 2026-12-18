@@ -62,6 +62,7 @@ INSTALLED_APPS = [
     'allauth.account',
     'allauth.socialaccount',
     'allauth.socialaccount.providers.google',
+    'corsheaders',
     'rest_framework',
     'rest_framework_simplejwt',
     'rest_framework_simplejwt.token_blacklist',   # makes RefreshToken.blacklist() (API logout) work
@@ -75,6 +76,7 @@ INSTALLED_APPS = [
 
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
+    'corsheaders.middleware.CorsMiddleware',   # must sit above CommonMiddleware
     "whitenoise.middleware.WhiteNoiseMiddleware",
     'django.contrib.sessions.middleware.SessionMiddleware',
     'django.middleware.common.CommonMiddleware',
@@ -224,7 +226,9 @@ REST_FRAMEWORK = {
     "DEFAULT_AUTHENTICATION_CLASSES": ["rest_framework_simplejwt.authentication.JWTAuthentication",],
     "DEFAULT_PERMISSION_CLASSES": [
         "rest_framework.permissions.IsAuthenticated"
-    ]
+    ],
+    # Only views that opt in with `throttle_scope` are limited (sign-up: slows bulk account creation).
+    "DEFAULT_THROTTLE_RATES": {"register": "20/hour"},
 }
 
 SIMPLE_JWT = {
@@ -342,6 +346,11 @@ ALLOWED_HOSTS += ['localhost', '127.0.0.1'] + [
     host for host in (urlparse(SITE_URL).hostname, urlparse(MPESA_CALLBACK_URL).hostname) if host
 ]
 ALLOWED_HOSTS = list(dict.fromkeys(ALLOWED_HOSTS))   # drop duplicates, keep order
+
+# The React front end (frontend/) runs on its own origin and calls the API from the
+# browser, so that origin must be allowed explicitly (CORS). Comma-separate several.
+FRONTEND_URL = config('FRONTEND_URL', default='http://localhost:5173')
+CORS_ALLOWED_ORIGINS = [origin.strip().rstrip('/') for origin in FRONTEND_URL.split(',') if origin.strip()]
 
 # Believe the X-Forwarded-For header (audit-log IPs) only when a trusted proxy sets it.
 TRUST_X_FORWARDED_FOR = config('TRUST_X_FORWARDED_FOR', default=False, cast=bool)

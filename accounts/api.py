@@ -12,14 +12,19 @@ import logging
 import requests
 from django.conf import settings
 from django.contrib.auth import get_user_model
+from django.contrib.auth.password_validation import validate_password
+from django.core.exceptions import ValidationError as DjangoValidationError
 from drf_spectacular.utils import OpenApiResponse, extend_schema
 from drf_yasg.utils import swagger_auto_schema
-from rest_framework import permissions, serializers, status
+from rest_framework import exceptions, permissions, serializers, status
 from rest_framework.response import Response
+from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
+from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
 from rest_framework_simplejwt.tokens import RefreshToken
+from rest_framework_simplejwt.views import TokenObtainPairView as BaseTokenObtainPairView
 
-from .models import Profile
+from .models import Profile, Role
 
 logger = logging.getLogger(__name__)
 User = get_user_model()
@@ -129,3 +134,94 @@ class GoogleLoginView(APIView):
         refresh = RefreshToken.for_user(user)
         return Response({'access': str(refresh.access_token), 'refresh': str(refresh),
                          'user': {'id': user.pk, 'username': user.get_username(), 'email': user.email}})
+
+
+class TwoFactorAwareTokenObtainPairSerializer(TokenObtainPairSerializer):
+    """Password login that cannot be used to skip two-factor authentication.
+
+    simplejwt only checks the password. Without this, an account with 2FA enabled
+    could obtain tokens (and so use the whole API) with its password alone.
+    """
+
+    def validate(self, attrs):
+        data = super().validate(attrs)       # raises 401 for a wrong password
+        profile = Profile.objects.filter(user=self.user).first()
+        if profile and profile.two_factor_enabled:
+            raise exceptions.PermissionDenied(
+                'Two-factor authentication is enabled for this account. Please sign in on the website.')
+        return data
+
+
+class TokenObtainPairView(BaseTokenObtainPairView):
+    """POST /api/token/: username (or email) and password for an access + refresh token pair."""
+    serializer_class = TwoFactorAwareTokenObtainPairSerializer
+
+
+class MeView(APIView):
+    """GET /api/me/: who the token belongs to, and their role (the React app shows admin links from this)."""
+
+    @extend_schema(tags=['Auth'], summary='The signed-in user and their role', responses=dict)
+    def get(self, request):
+        user = request.user
+        profile = Profile.objects.filter(user=user).first()
+        role = 'admin' if user.is_superuser else (profile.role if profile else Role.VIEWER)
+        return Response({
+            'id': user.id, 'username': user.username, 'first_name': user.first_name,
+            'last_name': user.last_name, 'role': role, 'is_admin': role == Role.ADMIN,
+        })
+
+
+class RegisterSerializer(serializers.Serializer):
+    username = serializers.CharField(max_length=150)
+    email = serializers.EmailField()
+    password = serializers.CharField(write_only=True, style={'input_type': 'password'})
+
+    def validate_username(self, value):
+        value = value.strip()
+        if User.objects.filter(username__iexact=value).exists():
+            raise serializers.ValidationError('That username is taken.')
+        return value
+
+    def validate_email(self, value):
+        value = value.strip().lower()
+        if User.objects.filter(email__iexact=value).exists():
+            raise serializers.ValidationError('An account with this email already exists.')
+        return value
+
+    def validate(self, attrs):
+        candidate = User(username=attrs['username'], email=attrs['email'])
+        try:
+            validate_password(attrs['password'], candidate)     # the same rules as the website's sign-up form
+        except DjangoValidationError as error:
+            raise serializers.ValidationError({'password': list(error.messages)})
+        return attrs
+
+
+class RegisterView(APIView):
+    """POST /api/auth/register/: create a reader account and sign it in."""
+
+    authentication_classes = []
+    permission_classes = [permissions.AllowAny]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = 'register'
+    serializer_class = RegisterSerializer
+
+    @extend_schema(
+        tags=['Auth'], summary='Create an account (returns JWTs)',
+        description='Creates a user with the `viewer` role and returns a JWT pair, so the client is signed in at once. '
+                    'The password must pass the same validators as the website. Limited per IP address (`429`).',
+        request=RegisterSerializer,
+        responses={201: TokenPairResponseSerializer, 400: OpenApiResponse(description='Validation errors, per field.'),
+                   429: OpenApiResponse(description='Too many sign-ups from this address.')},
+    )
+    @swagger_auto_schema(tags=['Auth'], operation_summary='Create an account (returns JWTs)',
+                         request_body=RegisterSerializer, responses={201: TokenPairResponseSerializer})
+    def post(self, request):
+        serializer = RegisterSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        user = User.objects.create_user(data['username'], data['email'], data['password'])   # signal creates the Profile
+        refresh = RefreshToken.for_user(user)
+        return Response({'access': str(refresh.access_token), 'refresh': str(refresh),
+                         'user': {'id': user.pk, 'username': user.get_username(), 'email': user.email}},
+                        status=status.HTTP_201_CREATED)
