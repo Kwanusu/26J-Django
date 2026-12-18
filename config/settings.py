@@ -11,6 +11,7 @@ https://docs.djangoproject.com/en/6.1/ref/settings/
 """
 
 import os
+import sys
 from pathlib import Path
 from urllib.parse import urlparse
 from datetime import timedelta
@@ -63,6 +64,7 @@ INSTALLED_APPS = [
     'allauth.socialaccount.providers.google',
     'rest_framework',
     'rest_framework_simplejwt',
+    'rest_framework_simplejwt.token_blacklist',   # makes RefreshToken.blacklist() (API logout) work
     'drf_spectacular',
     'blogs',
     'accounts',
@@ -180,6 +182,7 @@ AUTHENTICATION_BACKENDS = [
 # and add http://127.0.0.1:8000/accounts/google/login/callback/ as a redirect URI.
 SITE_ID = 1
 ACCOUNT_EMAIL_VERIFICATION = 'none'
+ACCOUNT_ADAPTER = 'accounts.adapters.AccountAdapter'   # pauses Google logins for the 2FA code
 ACCOUNT_DEFAULT_HTTP_PROTOCOL = 'https' if SITE_USES_HTTPS else 'http'
 SOCIALACCOUNT_LOGIN_ON_GET = True   # skip the intermediate confirmation page
 SOCIALACCOUNT_PROVIDERS = {
@@ -336,3 +339,15 @@ MPESA_BASE_URL = (
 ALLOWED_HOSTS += ['localhost', '127.0.0.1'] + [
     host for host in (urlparse(SITE_URL).hostname, urlparse(MPESA_CALLBACK_URL).hostname) if host
 ]
+ALLOWED_HOSTS = list(dict.fromkeys(ALLOWED_HOSTS))   # drop duplicates, keep order
+
+# Believe the X-Forwarded-For header (audit-log IPs) only when a trusted proxy sets it.
+TRUST_X_FORWARDED_FOR = config('TRUST_X_FORWARDED_FOR', default=False, cast=bool)
+
+# `manage.py test` must never touch a real database. Django would try to create a
+# test_<name> database on whatever DATABASE_URL points at (e.g. Supabase), so tests
+# run on in-memory SQLite, and static files skip the WhiteNoise manifest (which
+# needs `collectstatic` first).
+if 'test' in sys.argv[1:2]:
+    DATABASES = {'default': {'ENGINE': 'django.db.backends.sqlite3', 'NAME': ':memory:'}}
+    STORAGES['staticfiles'] = {'BACKEND': 'django.contrib.staticfiles.storage.StaticFilesStorage'}

@@ -45,3 +45,29 @@ class MapsTests(TestCase):
         html = self.client.get(reverse('contact')).content.decode()
         self.assertNotIn('id="map"', html)
         self.assertIn('GOOGLE_MAPS_API_KEY', html)
+
+
+class SubscribeTests(TestCase):
+    def test_missing_or_bad_email_is_rejected_not_a_server_error(self):
+        for data in ({}, {"email": ""}, {"email": "nope"}):
+            response = self.client.post(reverse('subscribe'), data)
+            self.assertEqual(response.status_code, 200)
+        self.assertFalse(Subscriber.objects.exists())
+
+    def test_duplicates_are_detected_ignoring_case_and_spaces(self):
+        self.client.post(reverse('subscribe'), {'email': 'Dup@Example.com'})
+        response = self.client.post(reverse('subscribe'), {'email': ' dup@example.com '})
+        self.assertContains(response, 'already subscribed')
+        self.assertEqual(Subscriber.objects.count(), 1)
+
+
+class CalorieCounterTests(TestCase):
+    def test_add_remove_and_reset(self):
+        from .models import Food
+        for name in ('rice', 'beans'):
+            self.client.post(reverse('counter'), {'name': name, 'calories': '100'})
+        self.assertEqual(Food.objects.count(), 2)
+        self.client.post(reverse('counter'), {'action': 'remove', 'food_id': Food.objects.first().pk})
+        self.assertEqual(Food.objects.count(), 1)
+        self.client.post(reverse('counter'), {'action': 'reset'})
+        self.assertEqual(Food.objects.count(), 0)

@@ -15,5 +15,8 @@ class ArticleSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Article
-        fields = ['title', 'body', 'author', 'is_published', 'published_on',
-                  'image_url', 'comment_count', 'like_count', 'rating_count', 'average_rating']        
+        fields = ['id', 'title', 'body', 'author', 'is_published', 'published_on',
+                  'image_url', 'comment_count', 'like_count', 'rating_count', 'average_rating']
+        # Authors are always saved as themselves (BlogViewSet.perform_create), so
+        # they need not send an author id. Editors and staff still can.
+        extra_kwargs = {'author': {'required': False}}        

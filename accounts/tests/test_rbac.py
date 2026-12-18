@@ -1,6 +1,7 @@
 from django.contrib.auth import get_user_model
 from django.test import TestCase
 from django.urls import reverse
+from rest_framework_simplejwt.tokens import RefreshToken
 
 from accounts.models import AuditLog, Role
 from blogs.models import Article, Author
@@ -139,11 +140,76 @@ class RoleDashboardTests(TestCase):
 class ApiGroupCompatibilityTests(TestCase):
     """Roles must still satisfy the DRF permission classes, which check groups."""
 
+    def _auth(self, user):
+        # The API authenticates with JWT only (settings.REST_FRAMEWORK), not sessions.
+        return {"HTTP_AUTHORIZATION": f"Bearer {RefreshToken.for_user(user).access_token}"}
+
     def test_author_role_can_create_via_api_and_viewer_cannot(self):
         author = make_user("writer", Role.AUTHOR)
-        self.client.force_login(author)
-        response = self.client.post(reverse("blogs-list"), {"title": "API", "body": "b", "author": make_article(author).author_id})
+        response = self.client.post(reverse("blogs-list"), {"title": "API", "body": "b", "author": make_article(author).author_id},
+                                    **self._auth(author))
         self.assertEqual(response.status_code, 201)
-        self.client.force_login(make_user("viewer"))
-        response = self.client.post(reverse("blogs-list"), {"title": "API2", "body": "b", "author": 1})
+        response = self.client.post(reverse("blogs-list"), {"title": "API2", "body": "b", "author": 1},
+                                    **self._auth(make_user("viewer")))
         self.assertEqual(response.status_code, 403)
+
+    def test_author_need_not_send_author_id_and_is_saved_as_themselves(self):
+        author = make_user("writer", Role.AUTHOR)
+        make_article(author)    # gives the user an Author profile
+        response = self.client.post(reverse("blogs-list"), {"title": "Mine", "body": "b"}, **self._auth(author))
+        self.assertEqual(response.status_code, 201)
+        self.assertEqual(Article.objects.get(title="Mine").author.user, author)
+        self.assertIn("id", response.json())
+
+    def test_editor_must_name_an_author(self):
+        response = self.client.post(reverse("blogs-list"), {"title": "X", "body": "b"}, **self._auth(make_user("ed", Role.EDITOR)))
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("author", response.json())
+
+    def test_drafts_are_hidden_from_the_public_but_not_their_author_or_editors(self):
+        author = make_user("writer", Role.AUTHOR)
+        draft = make_article(author, "Draft", published=False)
+        make_article(author, "Live")
+        titles = lambda r: {a["title"] for a in r.json()["results"]}
+        self.assertEqual(titles(self.client.get(reverse("blogs-list"))), {"Live"})
+        self.assertEqual(self.client.get(reverse("blogs-detail", args=[draft.pk])).status_code, 404)
+        self.assertEqual(titles(self.client.get(reverse("blogs-list"), **self._auth(author))), {"Live", "Draft"})
+        self.assertEqual(titles(self.client.get(reverse("blogs-list"), **self._auth(make_user("other", Role.AUTHOR)))), {"Live"})
+        self.assertEqual(titles(self.client.get(reverse("blogs-list"), **self._auth(make_user("ed", Role.EDITOR)))), {"Live", "Draft"})
+
+
+class ApiLogoutTests(TestCase):
+    def test_logout_blacklists_the_refresh_token(self):
+        refresh = str(RefreshToken.for_user(make_user("u")))
+        response = self.client.post(reverse("api_logout"), {"refresh": refresh}, content_type="application/json")
+        self.assertEqual(response.status_code, 205)
+        again = self.client.post(reverse("api_logout"), {"refresh": refresh}, content_type="application/json")
+        self.assertEqual(again.status_code, 400)
+        self.assertIn("detail", again.json())
+
+    def test_site_and_api_logout_have_different_urls(self):
+        self.assertEqual(reverse("logout"), "/accounts/logout/")
+        self.assertEqual(reverse("api_logout"), "/api/logout/")
+
+
+class LoadDataSignalTests(TestCase):
+    """Fixtures must load as-is: no duplicate Profiles, no group changes, no emails."""
+
+    def test_loading_a_dump_does_not_duplicate_profiles_or_email_subscribers(self):
+        from django.core import mail, serializers
+        from blogs.models import Subscriber
+        source = make_user("dumped", Role.EDITOR)
+        make_article(source, "Dumped")
+        Subscriber.objects.create(email="sub@example.com")
+        objects = [source, source.profile, *Article.objects.all(), *Author.objects.all()]
+        dump = serializers.serialize("json", objects)
+        Article.objects.all().delete(); Author.objects.all().delete(); source.delete()
+        mail.outbox.clear()
+
+        for obj in serializers.deserialize("json", dump):
+            obj.save()      # same code path as `manage.py loaddata` (raw=True)
+
+        loaded = User.objects.get(username="dumped")
+        self.assertEqual(loaded.profile.role, Role.EDITOR)
+        self.assertEqual(Article.objects.count(), 1)
+        self.assertEqual(mail.outbox, [])

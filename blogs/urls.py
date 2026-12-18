@@ -29,9 +29,10 @@ urlpatterns = [
     path('blogs/<int:pk>/delete/', views.delete_blog, name='delete_blog'),
     path("api/schema/", SpectacularAPIView.as_view(), name="schema"),
     path('api/schema/swagger-ui/', SpectacularSwaggerView.as_view(url_name='schema'), name='swagger-ui'),
-    path("api/docs/", SpectacularSwaggerView.as_view(url_name="schema"), name="swagger-ui"),
+    path("api/docs/", SpectacularSwaggerView.as_view(url_name="schema"), name="api-docs"),
     # path('blogs/', BlogListCreateAPIView.as_view(), name='blog-list-create'),
     # path('blogs/<int:pk>/', BlogDetailAPIView.as_view(), name='blog-detail'),
     # path('authors/', AuthorListAPIView.as_view(), name='author-list'),
-    path('api/logout/', LogoutView.as_view(), name='logout'),
+    # Named api_logout: the site's own logout (accounts/urls.py) already owns the name 'logout'.
+    path('api/logout/', LogoutView.as_view(), name='api_logout'),
 ]

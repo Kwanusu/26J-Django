@@ -17,7 +17,8 @@ from django.utils import timezone
 import datetime
 from .engagement import attach_user_state, with_engagement
 from .models import Article, Author, Comment, Food, Like, Rating
-from django.db.models import Sum
+from django.contrib import messages
+from django.db.models import Q, Sum
 from .forms import BlogForm, CommentForm
 from rest_framework import viewsets, permissions
 from rest_framework.views import APIView 
@@ -254,24 +255,28 @@ def counter(request):
     today = timezone.localdate()
     
     if request.method == "POST":
-        name = request.POST.get("name", "").strip()
-        calories_count = request.POST.get("calories", "").strip()
-        
-        try:
-            calories = int(calories_count)
-        except ValueError:
-            calories = 0
-            
-        if name and calories > 0:
-            Food.objects.create(
-                name=name,
-                calories=calories,
-                consumed_on=today,
-            )
-        return redirect('counter')  
-    items = Food.objects.filter(consumed_on=today) 
-    qs = Food.objects.filter(consumed_on=today) 
-    print(qs.query)
+        action = request.POST.get("action", "add")
+        if action == "reset":
+            Food.objects.filter(consumed_on=today).delete()
+        elif action == "remove":
+            Food.objects.filter(pk=request.POST.get("food_id") or 0, consumed_on=today).delete()
+        else:
+            name = request.POST.get("name", "").strip()
+            calories_count = request.POST.get("calories", "").strip()
+
+            try:
+                calories = int(calories_count)
+            except ValueError:
+                calories = 0
+
+            if name and calories > 0:
+                Food.objects.create(
+                    name=name,
+                    calories=calories,
+                    consumed_on=today,
+                )
+        return redirect('counter')
+    items = Food.objects.filter(consumed_on=today)
     total_calories = items.aggregate(total=Sum('calories'))["total"] or 0
     
     context = {
@@ -282,21 +287,24 @@ def counter(request):
             
     return render(request, 'calories.html', context)  
 
-from django.contrib import messages
 from .models import Subscriber
 
 def subscribe(request):
-  if request.method == 'POST':
-    email = request.POST['email']
-    if Subscriber.objects.filter(email=email).exists():
-      messages.error(request, 'You are already subscribed.')
-    else:
-      subscriber = Subscriber(email=email)
-      subscriber.save()
-      send_templated_email('Welcome aboard', 'welcome', email)
-      messages.success(request, 'Thank you for subscribing!')
-      return redirect('subscribe')
-  return render(request, 'subscribe.html')    
+    if request.method == 'POST':
+        email = request.POST.get('email', '').strip().lower()   # .get(): a missing field is not a crash
+        if not email or not _is_valid_email(email):
+            messages.error(request, 'Please enter a valid email address.')
+        else:
+            # get_or_create is atomic on the unique column, so two simultaneous
+            # sign-ups cannot both pass an "exists?" check and then crash on save.
+            _, created = Subscriber.objects.get_or_create(email=email)
+            if not created:
+                messages.error(request, 'You are already subscribed.')
+            else:
+                send_templated_email('Welcome aboard', 'welcome', email)
+                messages.success(request, 'Thank you for subscribing!')
+                return redirect('subscribe')
+    return render(request, 'subscribe.html')    
 
 
 
@@ -520,13 +528,29 @@ class BlogViewSet(viewsets.ModelViewSet):
     serializer_class = ArticleSerializer
     permission_classes = [ArticlePermission]
     pagination_class = StandardPagination
-    
+
+    def get_queryset(self):
+        """Drafts are private: the public sees published articles only.
+
+        Staff and Editors see everything; an Author also sees their own drafts.
+        """
+        queryset = super().get_queryset()
+        user = self.request.user
+        if user.is_authenticated and (user.is_staff or user_in_group(user, "Editor")):
+            return queryset
+        visible = Q(is_published=True)
+        if user.is_authenticated:
+            visible |= Q(author__user=user)
+        return queryset.filter(visible)
+
     def perform_create(self, serializer):
         author_profile = Author.objects.filter(user=self.request.user).first()
         if author_profile:
-            serializer.save(author=author_profile)
+            serializer.save(author=author_profile)    # authors always write as themselves
+        elif 'author' in serializer.validated_data:
+            serializer.save()                         # editors/staff may name the author
         else:
-            serializer.save()    
+            raise serializers.ValidationError({'author': 'This field is required.'})
 
 
 @extend_schema_view(
@@ -567,12 +591,12 @@ class LogoutView(APIView):
             token.blacklist()
 
             return Response(
-                {"message": "Successfully logged out."},
+                {"detail": "Successfully logged out."},
                 status=status.HTTP_205_RESET_CONTENT
             )
 
         except TokenError:
             return Response(
-                {"error": "Invalid or expired refresh token."},
+                {"detail": "Invalid or expired refresh token."},
                 status=status.HTTP_400_BAD_REQUEST
             )

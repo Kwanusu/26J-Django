@@ -1,5 +1,6 @@
 import pyotp
 from django.contrib.auth import get_user_model
+from django.conf import settings
 from django.core import mail
 from django.test import TestCase
 from django.urls import reverse
@@ -65,7 +66,7 @@ class PasswordResetTests(TestCase):
         user = make_user()
         self.client.post(reverse("password_reset"), {"email": user.email})
         self.assertEqual(len(mail.outbox), 1)
-        self.assertIn("http://localhost:8000/accounts/reset/", mail.outbox[0].body)
+        self.assertIn(f"{settings.SITE_URL}/accounts/reset/", mail.outbox[0].body)
         link = [w for w in mail.outbox[0].body.split() if "/reset/" in w][0]
         path = "/" + link.split("/", 3)[3]
         response = self.client.get(path, follow=True)          # token -> set-password URL
@@ -166,3 +167,37 @@ class TwoFactorTests(TestCase):
         self.client.post(reverse("two_factor_disable"), {"code": pyotp.TOTP(secret).now()})
         self.user.profile.refresh_from_db()
         self.assertFalse(self.user.profile.two_factor_enabled)
+
+
+class GoogleLoginTwoFactorTests(TestCase):
+    """allauth logs users in itself; the adapter must still demand the 2FA code."""
+
+    def _request(self):
+        from django.contrib.sessions.backends.db import SessionStore
+        from django.test import RequestFactory
+        request = RequestFactory().get("/")
+        request.session = SessionStore()
+        from django.contrib.auth.models import AnonymousUser
+        request.user = AnonymousUser()
+        return request
+
+    def test_user_with_2fa_is_sent_to_the_code_page_not_logged_in(self):
+        from allauth.core.exceptions import ImmediateHttpResponse
+        from accounts.adapters import AccountAdapter
+        user = make_user()
+        user.profile.two_factor_enabled = True
+        user.profile.totp_secret = "JBSWY3DPEHPK3PXP"
+        user.profile.save()
+        request = self._request()
+        with self.assertRaises(ImmediateHttpResponse) as caught:
+            AccountAdapter().login(request, user)
+        self.assertEqual(caught.exception.response.url, reverse("two_factor_verify"))
+        self.assertEqual(request.session["2fa_user_id"], user.pk)
+        self.assertNotIn("_auth_user_id", request.session)
+
+    def test_user_without_2fa_is_logged_in_normally(self):
+        from accounts.adapters import AccountAdapter
+        user = make_user()
+        request = self._request()
+        AccountAdapter().login(request, user)
+        self.assertEqual(request.session["_auth_user_id"], str(user.pk))

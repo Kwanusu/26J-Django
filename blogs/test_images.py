@@ -104,6 +104,6 @@ class ImageUploadTests(TestCase):
 
     def test_api_exposes_image_url(self):
         author = Author.objects.create(user=self.user, first_name="W", last_name="R", email="w@example.com")
-        article = Article.objects.create(title="API", body="b", author=author, image="blogs/articles/abc123")
+        article = Article.objects.create(title="API", body="b", author=author, image="blogs/articles/abc123", is_published=True)
         data = self.client.get(reverse("blogs-detail", args=[article.pk])).json()
         self.assertIn("res.cloudinary.com/demo/", data["image_url"])

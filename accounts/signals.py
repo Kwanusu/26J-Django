@@ -10,9 +10,9 @@ from .models import MANAGED_GROUPS, ROLE_GROUPS, AuditLog, Profile
 # --- Profiles and roles ------------------------------------------------------
 
 @receiver(post_save, sender=settings.AUTH_USER_MODEL)
-def create_profile(sender, instance, created, **kwargs):
-    """Every new user gets a Profile automatically."""
-    if created:
+def create_profile(sender, instance, created, raw=False, **kwargs):
+    """Every new user gets a Profile automatically (not while loading fixtures: they carry their own)."""
+    if created and not raw:
         Profile.objects.get_or_create(user=instance)
 
 
@@ -25,13 +25,16 @@ def remember_previous_role(sender, instance, **kwargs):
 
 
 @receiver(post_save, sender=Profile)
-def sync_role_groups(sender, instance, created, **kwargs):
+def sync_role_groups(sender, instance, created, raw=False, **kwargs):
     """Mirror Profile.role onto Django groups so DRF's group checks keep working."""
+    if raw:      # loaddata supplies the group memberships itself
+        return
     user = instance.user
     wanted = set(ROLE_GROUPS[instance.role])
     current = set(user.groups.filter(name__in=MANAGED_GROUPS).values_list("name", flat=True))
-    for name in current - wanted:
-        user.groups.remove(Group.objects.get(name=name))
+    stale = Group.objects.filter(name__in=current - wanted)   # filter, not get: a deleted group is fine
+    if stale:
+        user.groups.remove(*stale)
     for name in wanted - current:
         group, _ = Group.objects.get_or_create(name=name)
         user.groups.add(group)
@@ -51,7 +54,9 @@ def sync_role_groups(sender, instance, created, **kwargs):
 def _client_ip(request):
     if request is None:
         return None
-    forwarded = request.META.get("HTTP_X_FORWARDED_FOR")
+    # X-Forwarded-For is client-controlled: only believe it behind a proxy you run
+    # (set TRUST_X_FORWARDED_FOR=True in .env then), else anyone could forge their IP.
+    forwarded = request.META.get("HTTP_X_FORWARDED_FOR") if settings.TRUST_X_FORWARDED_FOR else None
     return (forwarded.split(",")[0].strip() if forwarded else request.META.get("REMOTE_ADDR")) or None
 
 
