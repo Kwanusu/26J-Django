@@ -463,7 +463,7 @@ rated = dict(Rating.objects.filter(user=user, article_id__in=ids).values_list("a
 print(Article.objects.filter(is_published=True).query)
 ```
 
-The counter view even prints `qs.query` for teaching (a debug `print` you would remove in production). In the shell you can also inspect `django.db.connection.queries` when `DEBUG=True`.
+(The counter view used to print `qs.query` as a teaching aid; that debug `print` was removed, as it should not ship to production.) In the shell you can also inspect `django.db.connection.queries` when `DEBUG=True`.
 
 ### 3.9 Slicing and pagination
 

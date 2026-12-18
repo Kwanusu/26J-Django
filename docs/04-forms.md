@@ -609,6 +609,8 @@ examples of what forms save you from.
 
 ### Newsletter subscribe (`blogs/views.py`)
 
+This view first looked like this (the "before"):
+
 ```python
 def subscribe(request):
   if request.method == 'POST':
@@ -624,7 +626,7 @@ def subscribe(request):
   return render(request, 'subscribe.html')
 ```
 
-Problems, from most to least serious:
+It had four real problems, from most to least serious:
 
 | Issue | Consequence |
 |---|---|
@@ -632,9 +634,39 @@ Problems, from most to least serious:
 | No email validation | `type="email"` in the HTML is only a hint; `curl -d email=junk` stores junk. |
 | Not normalised | `A@x.com` and `a@x.com` are different subscribers. |
 | Uniqueness checked by hand | Two simultaneous requests can both pass `.exists()` and the second `save()` then raises `IntegrityError`. |
-| Invalid re-display | The form does not remember what the user typed. |
 
-### The same view as a proper form (illustrative)
+Each one is now fixed. The view in the repo today:
+
+```python
+def subscribe(request):
+    if request.method == 'POST':
+        email = request.POST.get('email', '').strip().lower()   # .get(): a missing field is not a crash
+        if not email or not _is_valid_email(email):
+            messages.error(request, 'Please enter a valid email address.')
+        else:
+            # get_or_create is atomic on the unique column, so two simultaneous
+            # sign-ups cannot both pass an "exists?" check and then crash on save.
+            _, created = Subscriber.objects.get_or_create(email=email)
+            if not created:
+                messages.error(request, 'You are already subscribed.')
+            else:
+                send_templated_email('Welcome aboard', 'welcome', email)
+                messages.success(request, 'Thank you for subscribing!')
+                return redirect('subscribe')
+    return render(request, 'subscribe.html')
+```
+
+*What changed and why.*
+
+- **`request.POST.get('email', '')`** returns an empty string for a missing field, so there is no `MultiValueDictKeyError`. Bad input becomes a friendly message, never a 500.
+- **`.strip().lower()`** normalises, so ` A@x.com ` and `a@x.com` are one subscriber.
+- **`_is_valid_email`** (the same helper the contact view uses, built on Django's `validate_email`) rejects junk even when it bypasses the browser's `type="email"` hint. Rule: the browser's checks are for comfort, the server's checks are for safety.
+- **`get_or_create`** replaces "look, then save". It asks the database to find or insert in one step and tells you which happened (`created`). Because `Subscriber.email` is `unique=True`, the database itself enforces uniqueness, so two simultaneous sign-ups can no longer both pass an `.exists()` check and crash on the second `save()`.
+- The stray `from django.contrib import messages` that used to sit in the middle of the file now lives with the other imports at the top, where readers expect to find them.
+
+One weakness remains: the form still does not remember what the user typed after an error, and the validation lives in the view. That is what a `ModelForm` improves next.
+
+### The next improvement: the same view as a proper form (illustrative)
 
 ```python
 # blogs/forms.py (illustrative, not in the repo)
@@ -663,8 +695,9 @@ def subscribe(request):
 ```
 
 In the template you would replace the hand-written `<input>` with
-`{{ form.email }}` and `{{ form.email.errors }}`. Notice the view shrinks from
-11 lines of decisions to 5, and every error case is covered.
+`{{ form.email }}` and `{{ form.email.errors }}`. Notice the view shrinks to
+five lines of decisions, the error appears next to the field, the typed value is
+kept, and every error case is covered by the form instead of hand-written code.
 
 ### The contact view
 
@@ -752,7 +785,7 @@ You should get `403 Forbidden` (CSRF verification failed). Open `/subscribe/`
 in the browser with developer tools open and find the hidden
 `csrfmiddlewaretoken` input.
 
-**4. Break the newsletter view on purpose**
+**4. Try to break the newsletter view**
 
 Using the browser's Network tab "copy as cURL", or a CSRF-less test client:
 
@@ -761,9 +794,14 @@ Using the browser's Network tab "copy as cURL", or a CSRF-less test client:
 from django.test import Client
 c = Client()                     # the test client skips CSRF checks by default
 r = c.post("/subscribe/", {})    # no 'email' key
+print(r.status_code)             # 200: the page is shown again with an error message
+r = c.post("/subscribe/", {"email": "junk"})   # not an email address
 ```
 
-Expect a `MultiValueDictKeyError` (the 500 error from section 10).
+Both are handled now. To feel what the original bug was, temporarily change
+`request.POST.get('email', '')` back to `request.POST['email']` in
+`blogs/views.py`, repeat the first call, and watch the `MultiValueDictKeyError`
+(the 500 error from section 10). Revert it afterwards.
 
 **5. Try the author restriction**
 
@@ -784,7 +822,8 @@ editor and it appears.
 | Field is `None` after validation | `clean_<field>` has no `return` | End the method with `return value` |
 | `KeyError: 'field'` inside `clean()` | Field already failed layer 1, so it is not in `cleaned_data` | Use `cleaned.get("field")` in `clean()` |
 | `ValueError: ... could not be created because the data didn't validate` | Called `form.save()` after `is_valid()` returned False | Only save inside `if form.is_valid():` |
-| `MultiValueDictKeyError` | `request.POST['x']` with a missing key | Use `request.POST.get('x', '')` or, better, a form |
+| `MultiValueDictKeyError` | `request.POST['x']` with a missing key (the original `subscribe` bug) | Use `request.POST.get('x', '')` as `subscribe` now does, or, better, a form |
+| Two sign-ups at once give `IntegrityError` | "Check `.exists()` then `save()`" is not atomic | Use `get_or_create` on the unique column, or catch `IntegrityError` |
 | Dropdown not filtered / user can pick anyone | Relying on the template to hide choices | Restrict on the server: change `queryset` or delete the field in `__init__` (see `BlogForm`) |
 | Save after `commit=False` forgets many-to-many data | `commit=False` skips `save_m2m()` | Call `form.save_m2m()` after saving the object (not needed here: `Article` has no M2M) |
 | `TypeError: __init__() got an unexpected keyword argument 'user'` | Passed `user=` to a form that does not accept it | Add `user=None` to that form's `__init__` signature and pop it before `super().__init__` |
@@ -813,10 +852,13 @@ editor and it appears.
    reaches the template. Add a hidden "honeypot" field (named `website`) that
    must stay empty, and reject the submission if a bot fills it.
 
-5. **Proper subscribe.** Implement `SubscribeForm` for the newsletter, handle
-   the race condition by catching `IntegrityError` around `form.save()`, and
-   write tests for: valid email, duplicate email with different casing, missing
-   email, and a GET request.
+5. **Proper subscribe.** The hand-written `subscribe` view is now safe; make it
+   *clean*. Implement `SubscribeForm` (a `ModelForm`) for the newsletter, keep
+   the typed value and show the error next to the field, and keep the race
+   condition covered (for example by catching `IntegrityError` around
+   `form.save()`). Your tests must still pass the existing `SubscribeTests` in
+   `blogs/test_email_maps.py` (missing or bad email gives a normal page, and
+   duplicates are detected ignoring case and spaces) plus a GET request.
 
 ---
 
@@ -828,7 +870,7 @@ editor and it appears.
 - Every POST form needs `{% csrf_token %}`; every file form needs `enctype="multipart/form-data"` plus `request.FILES`.
 - Set sensitive values (owner, user, article) on the server, using `commit=False` or by removing the field.
 - One shared partial (`accounts/includes/form.html`) can render any form with errors.
-- The newsletter and contact views show the cost of skipping forms: more code, fewer protections.
+- The newsletter and contact views show the cost of skipping forms: more hand-written code. `subscribe` now has the protections (`.get()`, normalising, validation, atomic `get_or_create`) but a `ModelForm` would give them with less code.
 
 ## Next
 

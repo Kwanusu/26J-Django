@@ -528,9 +528,11 @@ The overview also shows "failed logins in the last 24 hours", a basic
 brute-force alarm. In the Django admin, `AuditLogAdmin` makes the log read-only
 so that nobody can rewrite history.
 
-> **Caution about IP addresses.** `_client_ip` trusts the `X-Forwarded-For`
-> header when present. A client can forge that header unless your proxy
-> overwrites it, so treat IPs in the log as hints, not proof. See
+> **Caution about IP addresses.** `_client_ip` only reads the `X-Forwarded-For`
+> header when `settings.TRUST_X_FORWARDED_FOR` is `True` (default `False`);
+> otherwise it records the connection's own address. A client can forge that
+> header unless your proxy overwrites it, so even then treat IPs in the log as
+> hints, not proof. See
 > [12-deployment-and-security.md](12-deployment-and-security.md).
 
 ---

@@ -121,6 +121,9 @@ ALLOWED_HOSTS += ['localhost', '127.0.0.1'] + [
 ```
 
 (`ALLOWED_HOSTS = []` is defined earlier in the file and extended here.)
+A following line, `ALLOWED_HOSTS = list(dict.fromkeys(ALLOWED_HOSTS))`, removes
+duplicates (for example when `SITE_URL` and `MPESA_CALLBACK_URL` share a host)
+while keeping the order.
 Result: in production set
 
 ```
@@ -146,7 +149,15 @@ CLOUDINARY_URL=cloudinary://...
 EMAIL_HOST=...  EMAIL_HOST_USER=...  EMAIL_HOST_PASSWORD=...  DEFAULT_FROM_EMAIL=...
 MPESA_ENVIRONMENT=production  MPESA_...   # see integrations.md
 GOOGLE_MAPS_API_KEY=...
+TRUST_X_FORWARDED_FOR=True           # ONLY if a proxy you control sets X-Forwarded-For
 ```
+
+`TRUST_X_FORWARDED_FOR` (default `False`) decides whether the audit log believes
+the `X-Forwarded-For` header for the visitor's IP. Behind a load balancer the
+socket address is the balancer's, so you want the header; but a header is text
+any client can forge, so it is only trusted when you turn this on, and you turn
+it on only when your proxy overwrites the header. Leave it off when the app is
+reachable directly.
 
 Never paste real values into documentation, chat or screenshots.
 
@@ -269,44 +280,43 @@ $env:DATABASE_URL = "postgresql://..."; python manage.py migrate
 ### 4.2 Traps specific to this project
 
 This project's signals run during `loaddata` (Django sets `raw=True` on the
-signal, but our receivers do not look at it). Reading
-`accounts/signals.py` and `blogs/signals.py` reveals three traps.
+signal). They used to ignore that flag, which produced three traps. The signal
+traps are now **fixed in code**: `create_profile`, `sync_role_groups` (both in
+`accounts/signals.py`) and `notify_subscribers` (`blogs/signals.py`) return early
+when `raw=True` (see [08-middleware-and-signals.md](08-middleware-and-signals.md),
+section 9.1, and `LoadDataSignalTests`). Reading them is still instructive:
 
-**Trap 1: automatic Profiles collide with the loaded Profiles.**
-`create_profile` runs `post_save` for each loaded `auth.User` and creates a
-`Profile`. A moment later the fixture's own `accounts.profile` rows arrive with
-their own primary keys and the **same users**. `Profile.user` is a one-to-one
-(unique) column, so the load fails with a unique-violation error (or, depending
-on ids, you end up with the wrong profile). Fixes:
+**Trap 1 (fixed): automatic Profiles collided with the loaded Profiles.**
+`create_profile` used to run `post_save` for each loaded `auth.User` and create a
+`Profile`. A moment later the fixture's own `accounts.profile` rows arrived with
+the **same users**. `Profile.user` is a one-to-one (unique) column, so the load
+failed with a unique-violation error. The receiver now skips raw loads, so the
+fixture's profiles are the only ones:
 
-- Easiest: dump and load users without profiles, then dump and load profiles
-  after clearing the auto-created ones. Practically:
-  ```bash
-  python manage.py shell -c "from accounts.models import Profile; Profile.objects.all().delete()"
-  ```
-  run **after loading users and before loading profiles**, by splitting the dump
-  into two files (`auth.user auth.group` first, then `accounts.profile` and the
-  rest).
-- Cleaner for the long term (**Recommendation**, illustrative): make receivers
-  skip raw loads:
-  ```python
-  @receiver(post_save, sender=settings.AUTH_USER_MODEL)
-  def create_profile(sender, instance, created, raw=False, **kwargs):
-      if created and not raw:
-          Profile.objects.get_or_create(user=instance)
-  ```
+```python
+@receiver(post_save, sender=settings.AUTH_USER_MODEL)
+def create_profile(sender, instance, created, raw=False, **kwargs):
+    if created and not raw:
+        Profile.objects.get_or_create(user=instance)
+```
 
-**Trap 2: primary-key collisions with users that already exist.** If you ran
-`createsuperuser` in the new database before loading, that superuser has `pk=1`,
-and the fixture's user with `pk=1` collides (it overwrites, or fails on the
-unique username). Load into a database that has **no users yet**, and create
-superusers afterwards.
+**Trap 2 (still applies): primary-key collisions with users that already
+exist.** If you ran `createsuperuser` in the new database before loading, that
+superuser has `pk=1`, and the fixture's user with `pk=1` collides (it overwrites,
+or fails on the unique username). Load into a database that has **no users
+yet**, and create superusers afterwards. No signal fix can help here, because
+the clash is in the data itself.
 
-**Trap 3: the publish-notification signal emails everyone.**
+**Trap 3 (fixed): the publish-notification signal emailed everyone.**
 `blogs/signals.py::notify_subscribers` fires when an article is saved with
 `is_published=True` and was not published before. During `loaddata` every
-article is "new", so once the load commits, **every subscriber is emailed once
-per published article**. Prevent it before loading:
+article looked "new", so **every subscriber was emailed once per published
+article**. The receiver now returns early on `raw=True`, so a load emails nobody.
+
+**Belt and braces.** Because a surprise email to real people is expensive, it is
+still sensible to load with the console backend. It no longer changes the
+outcome, but it costs nothing and protects you if someone later adds a receiver
+that forgets `raw`:
 
 ```bash
 # macOS / Linux
@@ -318,12 +328,11 @@ EMAIL_BACKEND=django.core.mail.backends.console.EmailBackend python manage.py lo
 $env:EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"; python manage.py loaddata data.json
 ```
 
-(Or load the `blogs.subscriber` rows in a later, separate step.) Setting the
-variable in your shell overrides `.env` for that command only.
+Setting the variable in your shell overrides `.env` for that command only.
 
-Also remember: the role-sync receiver (`sync_role_groups`) runs for each loaded
-profile and creates the `Editor`/`Author`/`Viewer` groups if needed. If you also
-dumped `auth.group`, expect harmless `get_or_create` overlap.
+Also remember: `sync_role_groups` no longer touches groups for raw saves, so group
+memberships come from the fixture. Dump `auth.group` (and the users' group
+links, which are part of the `auth.user` dump) if you want them restored.
 
 ### 4.3 Resetting sequences
 
@@ -394,8 +403,10 @@ It copies static files from every app (including the Django admin's CSS) into
 mapping each file to a hashed name (`base.3f2a9c.css`). Templates using
 `{% static %}` look the hashed name up in that manifest. If you forget
 `collectstatic`, pages that use `{% static %}` (notably the admin) crash with
-`ValueError: Missing staticfiles manifest entry`. Do not commit `staticfiles/`;
-generate it during deployment. User uploads do not use this system: they go to
+`ValueError: Missing staticfiles manifest entry`. Do not commit `staticfiles/`
+(it is in `.gitignore`); generate it during deployment. (During
+`manage.py test` the settings swap in the plain storage, so tests do not need
+this step; see [09-testing.md](09-testing.md).) User uploads do not use this system: they go to
 Cloudinary ([10-engagement-comments-and-uploads.md](10-engagement-comments-and-uploads.md)).
 
 (The site's own pages load Tailwind CSS from a CDN script in `base.html`, which
@@ -589,7 +600,9 @@ endpoints, except the 2FA code limit (`MAX_OTP_TRIES = 5` in
    spikes in failed logins.
 
 Remember that IPs taken from `X-Forwarded-For` can be forged unless your proxy
-overwrites the header.
+overwrites the header. The audit log therefore ignores that header unless
+`TRUST_X_FORWARDED_FOR=True` (section 2.4), and a rate limiter keyed on IP
+should follow the same rule.
 
 ### 13.2 Other habits
 
@@ -611,6 +624,7 @@ Copy this into your deploy ticket.
 - [ ] `DEBUG=False` in production
 - [ ] New long random `SECRET_KEY`, only in the environment
 - [ ] `SITE_URL` is the real `https://` domain (drives `ALLOWED_HOSTS`, emails)
+- [ ] `TRUST_X_FORWARDED_FOR` is `True` only if your proxy sets that header
 - [ ] `ALLOWED_HOSTS` contains only what you expect (print it in a shell)
 - [ ] HTTPS settings from section 7 added; HSTS started small
 - [ ] `python manage.py check --deploy` is clean
@@ -618,7 +632,7 @@ Copy this into your deploy ticket.
 **Data**
 - [ ] `DATABASE_URL` set; connection uses SSL
 - [ ] `python manage.py migrate` run; no pending migrations
-- [ ] Data copied (section 4) with emails disabled during `loaddata`
+- [ ] Data copied (section 4); emails disabled during `loaddata` as a precaution
 - [ ] Sequences OK (create a test row)
 - [ ] Automated backups on and a restore tested
 
@@ -641,7 +655,7 @@ Copy this into your deploy ticket.
 - [ ] Logging reaches a place you actually look
 
 **Operations**
-- [ ] Tests pass: `python manage.py test` (on a local database)
+- [ ] Tests pass: `python manage.py test` (settings force in-memory SQLite, so no hosted database is touched)
 - [ ] A rollback plan (previous release + database backup)
 - [ ] Custom 404 and 403 pages checked with `DEBUG=False`
 
@@ -679,10 +693,10 @@ Copy this into your deploy ticket.
 | Site works but has no CSS in the admin | static files not collected / WhiteNoise missing | `collectstatic`; check `MIDDLEWARE` order |
 | Redirect loop after `SECURE_SSL_REDIRECT=True` | TLS ends at a proxy and Django does not know | set `SECURE_PROXY_SSL_HEADER` (only if the proxy sets it) |
 | `403 CSRF verification failed` on every form after enabling HTTPS | origin mismatch behind a proxy | add `CSRF_TRUSTED_ORIGINS = ["https://your.domain"]` |
-| `loaddata` fails: duplicate key on `accounts_profile.user_id` | signal already created a Profile | section 4.2, trap 1 |
-| Subscribers got dozens of emails after a data load | publish signal fired for every article | load with the console email backend (trap 3) |
+| `loaddata` fails: duplicate key on `accounts_profile.user_id` | a receiver ignored `raw=True` (fixed in this project) or users already exist in the target | section 4.2, traps 1 and 2 |
+| Subscribers got dozens of emails after a data load | a receiver emailed during the load (fixed here via `raw`) | keep the guard; also load with the console email backend (trap 3) |
 | `duplicate key value violates unique constraint ... (id)` on a new row | sequence behind the max id | `sqlsequencereset` (section 4.3) |
-| `permission denied to create database` when testing | tests pointed at hosted DB | test locally |
+| `permission denied to create database` when testing | tests pointed at hosted DB (not the case with `manage.py test`, which forces in-memory SQLite) | run tests through `python manage.py test` |
 | Secrets appear in GitHub | `.env` or a key committed | rotate first, clean history second |
 | Emails fail silently in production | SMTP error is logged, not raised | read the logs; fix credentials |
 
@@ -695,8 +709,10 @@ Copy this into your deploy ticket.
 3. **Medium.** Add the HTTPS block from section 7 to a copy of the settings and
    make `check --deploy` pass with no security warnings. Which warning was the
    hardest to clear and why?
-4. **Medium.** Change `create_profile` to ignore `raw` loads and prove it with a
-   test that calls `call_command("loaddata", ...)` using a small fixture.
+4. **Medium.** `create_profile` already ignores `raw` loads. Prove it with a
+   test that calls `call_command("loaddata", ...)` using a small fixture file
+   (user plus profile) instead of the serializer round trip used in
+   `LoadDataSignalTests`, and check there is exactly one Profile afterwards.
 5. **Harder.** Add `django-ratelimit` (or write a tiny decorator that counts
    failed attempts in the cache) to the contact form: at most 5 submissions per
    hour per IP. Write tests for the 6th request.
@@ -709,8 +725,9 @@ Copy this into your deploy ticket.
   and is never committed.
 - `DATABASE_URL` selects a hosted database; the local `DB_*` settings are the
   fallback. Migrations move structure, `dumpdata`/`loaddata` move rows.
-- When loading data, beware signals: duplicate Profiles, pk collisions and
-  mass notification emails.
+- When loading data, signals must honour `raw=True` (this project's do, so no
+  duplicate Profiles or mass emails), but pk collisions and sequence resets are
+  still yours to handle.
 - `collectstatic` + WhiteNoise serves static files; `check --deploy` audits
   your settings; gunicorn runs the app.
 - Rotate leaked secrets first, clean history second, and test your backups.

@@ -150,8 +150,9 @@ So the real URLs are `/accounts/login/`, `/accounts/logout/`, `/accounts/registe
 Important details:
 
 1. **Logout is POST-only** (Django 5+). A plain link `<a href="/accounts/logout/">` returns **405**. The navbar uses a small form with a CSRF token. The test `test_logout_requires_post` asserts this.
-2. The login template is found at `registration/login.html` because that is the default name `LoginView` looks for. The project keeps it in `accounts/templates/registration/` next to `register.html` and `auth_base.html`.
-3. The password views are given **explicit** `template_name` values. The comment in the code explains why:
+2. The name `logout` belongs to this view alone. The REST API's logout route in `blogs/urls.py` is deliberately named `api_logout`: when both carried the name `logout`, the navbar's `{% url 'logout' %}` resolved to `/api/logout/` and the *Log out* button answered 400. URL names must be unique (see [guide 03](03-urls-views-and-templates.md), section 2.4).
+3. The login template is found at `registration/login.html` because that is the default name `LoginView` looks for. The project keeps it in `accounts/templates/registration/` next to `register.html` and `auth_base.html`.
+4. The password views are given **explicit** `template_name` values. The comment in the code explains why:
 
 ```python
     # Password reset (forgotten password, via emailed link).
@@ -644,6 +645,8 @@ def log_login(sender, request, user, **kwargs):
     )
 ```
 
+`_client_ip(request)` deserves a note. Behind a proxy the visitor's address arrives in the `X-Forwarded-For` header, but any client can send that header with a made-up value, which would let an attacker write a false IP into your audit log (or dodge an IP-based block like the one in exercise 5). So the function only reads the header when `settings.TRUST_X_FORWARDED_FOR` is `True` (default `False`, set from `.env`); otherwise it uses `REMOTE_ADDR`, the address of the actual connection. Turn it on only when a proxy you control sets the header ([guide 12](12-deployment-and-security.md)).
+
 Why store `username` separately from the `user` foreign key? The FK is `on_delete=SET_NULL`: if a
 user is deleted the log row stays, and the copied username still tells you who it was.
 The event with `account_status` is written from `console/views.py` when an admin activates/deactivates an account.
@@ -717,7 +720,7 @@ python manage.py test accounts.tests.test_auth
 2. **Template.** Edit `accounts/templates/accounts/password/reset_email.html` (and the HTML twin) so the greeting also mentions the number of hours the link is valid in bold. Run `python manage.py test accounts.tests.test_auth.PasswordResetTemplateTests` to see what still passes.
 3. **Form.** Add a `phone` validation to `ProfileForm` (digits, spaces, `+` only) with `clean_phone`. Write a test in `accounts/tests/test_auth.py` posting an invalid phone and asserting it is rejected.
 4. **Backend.** Extend `EmailOrUsernameBackend` to also accept the profile `phone` number as an identifier. Think about uniqueness: what must you change on the model first?
-5. **Design.** Using the `login_failed` rows in `AuditLog`, block a login attempt when the same IP has 10 failures in the last 15 minutes. Decide whether this belongs in the backend, a middleware, or a signal, and justify your choice (read [guide 08](08-middleware-and-signals.md) first).
+5. **Design.** Using the `login_failed` rows in `AuditLog`, block a login attempt when the same IP has 10 failures in the last 15 minutes. Decide whether this belongs in the backend, a middleware, or a signal, and justify your choice (read [guide 08](08-middleware-and-signals.md) first). Which IP will you count, and why must it not come from an untrusted `X-Forwarded-For`?
 
 ## 17. Recap
 

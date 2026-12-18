@@ -120,6 +120,15 @@ Inside the navbar, `request.resolver_match.url_name` tells you which route is ac
 
 (That needs the `request` context processor from guide 01.)
 
+**URL names must be unique.** `reverse()` and `{% url %}` look a name up in the whole project, and if two routes share a name Django quietly picks one of them and gives no warning. This project hit exactly that bug. The REST API's logout route and the site's own logout route were both called `'logout'`. The navbar's `{% url 'logout' %}` then resolved to `/api/logout/`, an endpoint that expects a JSON refresh token, so clicking the site's *Log out* button answered `400 Bad Request` instead of logging you out. The fix was to give the API route its own name in `blogs/urls.py`:
+
+```python
+# Named api_logout: the site's own logout (accounts/urls.py) already owns the name 'logout'.
+path('api/logout/', LogoutView.as_view(), name='api_logout'),
+```
+
+The second Swagger route had the same kind of overlap risk, so the two Swagger pages are now `name='swagger-ui'` and `name="api-docs"`. Rule of thumb: when you add a route, search the project for its name first (`grep -rn "name='logout'"`), and prefix names from a different area (`api_`) to keep them apart. (Apps can also declare `app_name = '...'` in their `urls.py` and be reversed as `'app_name:route'`, which avoids clashes entirely.)
+
 ---
 
 ## 3. Function views
@@ -280,23 +289,28 @@ def counter(request):
     today = timezone.localdate()
     
     if request.method == "POST":
-        name = request.POST.get("name", "").strip()
-        calories_count = request.POST.get("calories", "").strip()
-        
-        try:
-            calories = int(calories_count)
-        except ValueError:
-            calories = 0
-            
-        if name and calories > 0:
-            Food.objects.create(
-                name=name,
-                calories=calories,
-                consumed_on=today,
-            )
-        return redirect('counter')  
-    items = Food.objects.filter(consumed_on=today) 
-    ...
+        action = request.POST.get("action", "add")
+        if action == "reset":
+            Food.objects.filter(consumed_on=today).delete()
+        elif action == "remove":
+            Food.objects.filter(pk=request.POST.get("food_id") or 0, consumed_on=today).delete()
+        else:
+            name = request.POST.get("name", "").strip()
+            calories_count = request.POST.get("calories", "").strip()
+
+            try:
+                calories = int(calories_count)
+            except ValueError:
+                calories = 0
+
+            if name and calories > 0:
+                Food.objects.create(
+                    name=name,
+                    calories=calories,
+                    consumed_on=today,
+                )
+        return redirect('counter')
+    items = Food.objects.filter(consumed_on=today)
     total_calories = items.aggregate(total=Sum('calories'))["total"] or 0
     
     context = {
@@ -307,6 +321,10 @@ def counter(request):
             
     return render(request, 'calories.html', context)  
 ```
+
+**One URL, three actions.** The page has three forms (add, Reset, Remove) and all post to `/counter/`. The view tells them apart with a hidden input named `action`. In `calories.html` the Reset form carries `<input type="hidden" name="action" value="reset">`, and each Remove form carries `<input type="hidden" name="action" value="remove">` plus `<input type="hidden" name="food_id" value="{{ entry.pk }}">`. The add form sends no `action`, so `request.POST.get("action", "add")` falls back to `"add"`.
+
+*What was wrong.* The Reset and Remove buttons used to post to the same URL with no information about what to delete, and the view only knew how to add, so clicking them silently did nothing. *How it is fixed.* The buttons now say what they want (`action`, `food_id`) and the view branches on it. *Why it is safe.* Both deletes filter on `consumed_on=today`, so a forged `food_id` cannot delete another day's entries, and `request.POST.get("food_id") or 0` means a missing id matches nothing instead of crashing. (The old debug `print(qs.query)` and a duplicated queryset were removed at the same time.)
 
 ### 3.7 Post/Redirect/Get
 
@@ -320,18 +338,24 @@ In a view (`subscribe`):
 
 ```python
 def subscribe(request):
-  if request.method == 'POST':
-    email = request.POST['email']
-    if Subscriber.objects.filter(email=email).exists():
-      messages.error(request, 'You are already subscribed.')
-    else:
-      subscriber = Subscriber(email=email)
-      subscriber.save()
-      send_templated_email('Welcome aboard', 'welcome', email)
-      messages.success(request, 'Thank you for subscribing!')
-      return redirect('subscribe')
-  return render(request, 'subscribe.html')    
+    if request.method == 'POST':
+        email = request.POST.get('email', '').strip().lower()   # .get(): a missing field is not a crash
+        if not email or not _is_valid_email(email):
+            messages.error(request, 'Please enter a valid email address.')
+        else:
+            # get_or_create is atomic on the unique column, so two simultaneous
+            # sign-ups cannot both pass an "exists?" check and then crash on save.
+            _, created = Subscriber.objects.get_or_create(email=email)
+            if not created:
+                messages.error(request, 'You are already subscribed.')
+            else:
+                send_templated_email('Welcome aboard', 'welcome', email)
+                messages.success(request, 'Thank you for subscribing!')
+                return redirect('subscribe')
+    return render(request, 'subscribe.html')    
 ```
+
+Guide 04 walks through why this version replaced a simpler one (`request.POST['email']` and an "exists?" check).
 
 And displayed once in `base.html`, so **every** page supports it:
 
@@ -657,6 +681,7 @@ Visit http://127.0.0.1:8000/__404__/. To see the real behaviour for any URL, run
 | Custom 404 never shows | `DEBUG=True` | Use `/__404__/` or set `DEBUG=False` |
 | `{% extends %}` ignored content | Content placed outside `{% block %}` | Move it inside a block |
 | Styles missing | No internet (Tailwind CDN) | Connect, or build Tailwind locally |
+| Navbar link goes to the wrong page or a button returns 400 | Two routes share one `name=`; `{% url %}` picked the other one | Give every route a unique name (the API logout is `api_logout`, the site's is `logout`) |
 | Page changes on a POST-only URL give 405 | `@require_POST` view opened by GET | Use a form (or `fetch`) with method POST |
 
 ## Exercises
@@ -664,13 +689,13 @@ Visit http://127.0.0.1:8000/__404__/. To see the real behaviour for any URL, run
 1. **Easy.** Add a `/privacy/` page (Try it yourself #3) and highlight it in the navbar when active, using `request.resolver_match.url_name`.
 2. **Easy.** In `home.html`, change `truncatewords:32` to `20` and show the word count with `{{ article.body|wordcount }}`.
 3. **Medium.** Write a view `author_articles(request, author_id)` mapped at `authors/<int:author_id>/` that lists that author's published articles using `get_object_or_404(Author, pk=author_id)` and a new template that extends `base.html`. Link to it from the article card with `{% url %}`.
-4. **Medium.** In `counter`, the "Reset" and "Remove" buttons in `calories.html` currently post to the same URL without saying *what* to delete, so the view just redirects. Add a `delete_food` view (`@require_POST`, `get_object_or_404(Food, pk=pk)`, `messages.success`, redirect) with URL `counter/<int:pk>/delete/`, and point the Remove button at it.
+4. **Medium.** The counter now handles `add`, `reset` and `remove` inside one view. Add a fourth action, `edit`: let the user change the calories of an entry (a hidden `action=edit` and `food_id`, plus a number input), update it with `Food.objects.filter(pk=..., consumed_on=today).update(calories=...)`, and ignore non-positive numbers. As a stretch, move Remove into its own `@require_POST` view `delete_food` at `counter/<int:pk>/delete/` (using `get_object_or_404`) and compare the two designs: which is easier to test and to read?
 5. **Hard.** Make the 403 page show which role was needed: create a custom `handler403` view in `config/urls.py` that renders `403.html` with extra context. Read how Django's `handler403` is documented, and keep the template working with a missing context value.
 
 ## Recap
 
 - Request -> middleware -> URL resolver -> view -> template -> response.
-- `path()` + converters (`<int:pk>`) route URLs; name every route and use `{% url %}` / `reverse` instead of hard-coded paths.
+- `path()` + converters (`<int:pk>`) route URLs; name every route (names must be unique) and use `{% url %}` / `reverse` instead of hard-coded paths.
 - Views fetch data, build a `context` dict and `render` a template. `get_object_or_404` handles missing rows.
 - GET reads, POST writes (with `{% csrf_token %}`); redirect after a successful POST; use `messages` for one-time notices.
 - Decorators (`require_POST`, `login_required`, `role_required`) guard views.

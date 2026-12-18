@@ -472,6 +472,12 @@ that id exists. In a preview, the like widget and the comment form are hidden
 use `is_published=True` in their lookups, so even a hand-crafted request cannot
 react to a draft.
 
+The REST API applies the same idea. `BlogViewSet.get_queryset()` hides drafts
+from the public, shows an Author their own drafts and shows Editors and staff
+everything, so a draft cannot be read through `/v1/blogs/` either
+([05-rest-api.md](05-rest-api.md)). Whenever a rule protects data in the website,
+ask where the *other* door (the API) is.
+
 `can_edit_article` is the same function the edit button uses:
 
 ```python

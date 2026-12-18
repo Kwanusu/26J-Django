@@ -107,6 +107,7 @@ AUTHENTICATION_BACKENDS = [
 
 SITE_ID = 1
 ACCOUNT_EMAIL_VERIFICATION = 'none'
+ACCOUNT_ADAPTER = 'accounts.adapters.AccountAdapter'   # pauses Google logins for the 2FA code
 ACCOUNT_DEFAULT_HTTP_PROTOCOL = 'https' if SITE_USES_HTTPS else 'http'
 SOCIALACCOUNT_LOGIN_ON_GET = True   # skip the intermediate confirmation page
 SOCIALACCOUNT_PROVIDERS = {
@@ -126,6 +127,7 @@ SOCIALACCOUNT_PROVIDERS = {
 |---------|---------|
 | `SITE_ID = 1` | which row of the `django_site` table is "this site" (sites framework) |
 | `ACCOUNT_EMAIL_VERIFICATION = 'none'` | do not send allauth's own confirmation email (Google already verified the email) |
+| `ACCOUNT_ADAPTER` | dotted path of our `AccountAdapter` subclass; allauth calls its `login()` instead of Django's, which is how Google logins get the 2FA check (section B7a) |
 | `ACCOUNT_DEFAULT_HTTP_PROTOCOL` | `http` locally, `https` in production; used when allauth builds absolute URLs, which must match the redirect URI registered with Google |
 | `SOCIALACCOUNT_LOGIN_ON_GET = True` | clicking the link goes straight to Google (a GET). Without it, allauth shows an extra "Continue?" page that POSTs |
 | `SCOPE` | what we ask Google for: basic profile and email |
@@ -551,6 +553,30 @@ def two_factor_disable(request):
 It demands a fresh code so someone who walks up to an unlocked laptop cannot just switch protection off.
 The three URLs (from `accounts/urls.py`): `2fa/verify/`, `2fa/setup/`, `2fa/disable/`.
 
+## B7a. Google login and 2FA: the adapter hook
+
+*What was wrong.* The gate above lives in `LoginView.form_valid`. But "Continue with Google" never touches `LoginView`: allauth finishes the OAuth round trip and calls `login()` by itself. So a user who had switched on 2FA could skip the code simply by clicking the Google button. *How it is fixed.* allauth lets you customise its behaviour through an **adapter**, a class whose methods allauth calls at key moments. The project subclasses the default one in `accounts/adapters.py` and registers it with `ACCOUNT_ADAPTER` in settings:
+
+```python
+class AccountAdapter(DefaultAccountAdapter):
+    def login(self, request, user):
+        profile = Profile.objects.filter(user=user).first()
+        if profile and profile.two_factor_enabled:
+            backend = getattr(user, 'backend', None) or 'allauth.account.auth_backends.AuthenticationBackend'
+            request.session[SESSION_PENDING_USER] = user.pk
+            request.session[SESSION_PENDING_BACKEND] = backend
+            request.session[SESSION_PENDING_NEXT] = get_next_redirect_url(request) or resolve_url(settings.LOGIN_REDIRECT_URL)
+            request.session[SESSION_PENDING_TRIES] = 0
+            raise ImmediateHttpResponse(redirect('two_factor_verify'))
+        super().login(request, user)
+```
+
+*Why it works.* `login(request, user)` is the one method allauth calls right before it logs anyone in, so it is the right choke point. For a user with 2FA the adapter does exactly what `LoginView` does: it parks the user in the same four session keys and does **not** call `super().login()`. To stop allauth from carrying on with its own flow, it raises `ImmediateHttpResponse`, an allauth exception that means "stop here and send this response to the browser". The response is a redirect to the same `two_factor_verify` page, whose view then calls the real Django `login()` once the code is right. Users without 2FA fall through to `super().login()` and sign in as before.
+
+Two details worth noticing. The adapter imports the session key names from `accounts/views.py`, so both entry points share one set of constants. And the `backend` falls back to allauth's backend path because `two_factor_verify` later needs a backend string for `login(request, user, backend=...)`.
+
+*Limitation.* The saved `next` comes from allauth's `get_next_redirect_url(request)`, which for a social login is often empty because the `?next=` value travelled through Google and the OAuth state, not this request. So after a social 2FA login the user usually lands on `LOGIN_REDIRECT_URL` rather than on a deep link they originally wanted. That is a convenience gap, not a security one.
+
 ## B8. Tests as documentation
 
 `accounts/tests/test_auth.py` has a `TwoFactorTests` class. The test helper generates a secret and a *real* valid code with `pyotp`:
@@ -572,6 +598,21 @@ The three URLs (from `accounts/urls.py`): `2fa/verify/`, `2fa/setup/`, `2fa/disa
 python manage.py test accounts.tests.test_auth.TwoFactorTests
 ```
 
+The Google path has its own tests (`GoogleLoginTwoFactorTests`). They do not run a real OAuth flow; they call the adapter directly with a `RequestFactory` request and a fresh session:
+
+```python
+    def test_user_with_2fa_is_sent_to_the_code_page_not_logged_in(self):
+        ...
+        request = self._request()
+        with self.assertRaises(ImmediateHttpResponse) as caught:
+            AccountAdapter().login(request, user)
+        self.assertEqual(caught.exception.response.url, reverse("two_factor_verify"))
+        self.assertEqual(request.session["2fa_user_id"], user.pk)
+        self.assertNotIn("_auth_user_id", request.session)
+```
+
+`assertRaises(...) as caught` hands you the exception so you can inspect the redirect it carries. A second test proves a user *without* 2FA is logged in normally (`_auth_user_id` appears in the session). Testing a hook in isolation like this is often simpler and faster than driving the whole flow through the browser machinery.
+
 More on testing in [09 - Testing](09-testing.md).
 
 ## B9. Security notes and known limits
@@ -583,7 +624,7 @@ More on testing in [09 - Testing](09-testing.md).
 | Brute force | 5 tries per password step | Also rate-limit by IP/account; failed OTP attempts are not written to `AuditLog` |
 | Replay | A code can be reused within its ~30-90 s window | Remember the last accepted step and reject repeats |
 | Clock drift | `valid_window=1` tolerates about 30 s | Keep servers on NTP |
-| Social login | Google sign-in does **not** go through `LoginView`, so it skips this 2FA step | Rely on Google's own 2FA, or add a check after social login |
+| Social login | Google sign-in does not go through `LoginView`, but `AccountAdapter.login` (section B7a) pauses it for the same code page. After a social 2FA login the user lands on `LOGIN_REDIRECT_URL`, not on a deep `next` link | Keep `ACCOUNT_ADAPTER` set; optionally carry `next` through the OAuth state |
 | Disable | Requires a valid code | Good; keep it |
 | Transport | Codes and sessions are only safe over HTTPS | See [12 - Deployment and security](12-deployment-and-security.md) |
 
@@ -630,7 +671,8 @@ Profile.objects.filter(user__username="student1").update(two_factor_enabled=Fals
 | QR scans but app shows a strange label | `SITE_NAME` env var empty/odd | Set `SITE_NAME` in `.env` |
 | `/accounts/2fa/verify/` bounces to login | No pending password step in the session (cookies cleared or opened directly) | Log in with the password first |
 | Locked out after losing the phone | No backup codes implemented | Clear the fields via shell (step 7 above) and consider the backup-code exercise |
-| Password OK but never asked for the code when using Google | Social login bypasses `LoginView` | By design here; see the notes table |
+| Asked for the code after Google login but land on the home page, not the page you wanted | The adapter cannot always recover `next` after the OAuth round trip | Expected; it falls back to `LOGIN_REDIRECT_URL` (section B7a) |
+| Google login skips the 2FA code | `ACCOUNT_ADAPTER` missing or mistyped in `settings.py`, so allauth uses its default adapter | Set `ACCOUNT_ADAPTER = 'accounts.adapters.AccountAdapter'` and restart |
 
 ## Exercises
 
@@ -648,7 +690,8 @@ Profile.objects.filter(user__username="student1").update(two_factor_enabled=Fals
 - Migration `0008` aligns the `Site` row with `SITE_URL` so emailed and OAuth links use the real domain.
 - TOTP = shared secret + 30-second time step + HMAC; `pyotp` does the math, `qrcode` draws the QR.
 - The 2FA gate works by *not calling `login()`* until a second proof is given, keeping the pending user in the session with a try counter.
-- Secrets in plain text, no backup codes and social-login bypass are the known gaps to improve.
+- allauth bypasses `LoginView`, so the project hooks `AccountAdapter.login` (via `ACCOUNT_ADAPTER`) and raises `ImmediateHttpResponse` to send Google users to the same 2FA code page.
+- Secrets in plain text, no backup codes and failed codes not written to the audit log are the known gaps to improve.
 
 ## Next
 

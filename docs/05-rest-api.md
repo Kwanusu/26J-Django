@@ -44,6 +44,7 @@ JSON example (an article, as this API returns it):
 
 ```json
 {
+  "id": 7,
   "title": "Hello Django",
   "body": "First post...",
   "author": 1,
@@ -168,8 +169,11 @@ class ArticleSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Article
-        fields = ['title', 'body', 'author', 'is_published', 'published_on',
+        fields = ['id', 'title', 'body', 'author', 'is_published', 'published_on',
                   'image_url', 'comment_count', 'like_count', 'rating_count', 'average_rating']
+        # Authors are always saved as themselves (BlogViewSet.perform_create), so
+        # they need not send an author id. Editors and staff still can.
+        extra_kwargs = {'author': {'required': False}}
 ```
 
 Points to notice:
@@ -178,16 +182,21 @@ Points to notice:
   `fields = '__all__'` on `AuthorSerializer` is fine for a small model that is
   not sensitive; on anything with private columns, list the fields.
 - `author` is a `ForeignKey`, so it appears as the author's **id** (a number),
-  not a nested object. Clients send `"author": 1`.
+  not a nested object. Clients with the Editor role (or staff) send
+  `"author": 1`. Authors may leave it out: `extra_kwargs = {'author':
+  {'required': False}}` makes the field optional on input, because the server
+  fills it in (see `perform_create` below).
 - `published_on` is `auto_now_add=True` on the model, which makes it read-only
   automatically; the client cannot set it.
 - The five extra fields (`like_count`, `rating_count`, `average_rating`,
   `image_url`, `comment_count`) are declared with `read_only=True`. They are not
   columns. They come from the queryset annotation (section 4) and the model's
   `image_url` property, and the API never accepts them as input.
-- The id is not in `fields`, so responses do **not** include `"id"`. Clients
-  find an item's id from the URL they asked for. (Adding `'id'` to the list is a
-  one-word improvement; see the surprises list at the end.)
+- `'id'` is the first entry in `fields`, so every response includes the
+  article's id. *What was wrong:* it used to be missing, so a client that had
+  just listed or created articles had no way to build the `/v1/blogs/7/` URL for
+  one of them. *How it is fixed:* one word added to `fields`. *Why it matters:*
+  a response should carry whatever a client needs for the next request.
 
 Try it in the shell to see the two directions:
 
@@ -218,12 +227,28 @@ class BlogViewSet(viewsets.ModelViewSet):
     permission_classes = [ArticlePermission]
     pagination_class = StandardPagination
 
+    def get_queryset(self):
+        """Drafts are private: the public sees published articles only.
+
+        Staff and Editors see everything; an Author also sees their own drafts.
+        """
+        queryset = super().get_queryset()
+        user = self.request.user
+        if user.is_authenticated and (user.is_staff or user_in_group(user, "Editor")):
+            return queryset
+        visible = Q(is_published=True)
+        if user.is_authenticated:
+            visible |= Q(author__user=user)
+        return queryset.filter(visible)
+
     def perform_create(self, serializer):
         author_profile = Author.objects.filter(user=self.request.user).first()
         if author_profile:
-            serializer.save(author=author_profile)
+            serializer.save(author=author_profile)    # authors always write as themselves
+        elif 'author' in serializer.validated_data:
+            serializer.save()                         # editors/staff may name the author
         else:
-            serializer.save()
+            raise serializers.ValidationError({'author': 'This field is required.'})
 ```
 
 and, in the same file:
@@ -295,13 +320,45 @@ nothing).
 `select_related` makes the database JOIN the author in the same query, which
 avoids one extra query per article when something touches `article.author`.
 
+### `get_queryset`: drafts stay private
+
+A viewset's `queryset` attribute is a fixed starting point; overriding
+`get_queryset()` lets you shape it **per request**. *What was wrong:* the
+viewset used to expose `Article.objects.all()`, so anyone, even anonymous, could
+list or fetch unpublished drafts through the API while the website hid them.
+*How it is fixed:* three audiences, in order:
+
+| Caller | Sees |
+|---|---|
+| Staff or Editor group | every article |
+| Authenticated user with an Author profile (an Author, or anyone who has written an article) | published articles **plus** articles whose `author__user` is them |
+| Anonymous | published articles only |
+
+The `Q` object lets the "published **or** mine" rule run as one SQL `OR`
+(`visible |= Q(author__user=user)`). Because every action (list, retrieve,
+update, delete) goes through `get_queryset`, an Author asking for someone else's
+draft by id gets a plain **404**, as if it did not exist, which is better than
+403 because it does not even confirm the draft exists. *Why filter in the
+queryset rather than in the permission class?* Filtering the rows is the one
+place that covers every action, including list, where there is no single object
+for `has_object_permission` to judge.
+
 ### `perform_create`
 
 DRF calls `perform_create(serializer)` after validation succeeds, so it is
-the place to inject server-side values. Here: if the logged-in user has an
-`Author` profile, it is stamped on the article via `serializer.save(author=...)`,
-overriding whatever the client sent. This is the API version of the
-`commit=False` idea from [04-forms.md](04-forms.md).
+the place to inject server-side values. Three cases:
+
+1. The user has an `Author` profile: it is stamped on the article via
+   `serializer.save(author=...)`, overriding whatever the client sent. Authors
+   can only write as themselves.
+2. No Author profile (an Editor or staff member) but the request named an
+   `author`: `serializer.save()` uses it.
+3. Neither: the view raises `serializers.ValidationError({'author': ...})`,
+   which DRF turns into `400 {"author": ["This field is required."]}`.
+
+Case 3 is why `author` is optional in the serializer yet still enforced here:
+the rule depends on *who is asking*, which a plain field option cannot express.
+This is the API version of the `commit=False` idea from [04-forms.md](04-forms.md).
 
 ### Pagination
 
@@ -527,7 +584,7 @@ SIMPLE_JWT = {
 | Setting | Meaning |
 |---|---|
 | `ROTATE_REFRESH_TOKEN` | each refresh call returns a **new** refresh token too |
-| `BLACKLIST_AFTER_ROTATION` | the old refresh token is then invalidated (needs the blacklist app, see warning below) |
+| `BLACKLIST_AFTER_ROTATION` | the old refresh token is then invalidated (needs the blacklist app, see the note below) |
 | `ALGORITHM` `HS256` / `SIGNING_KEY` | tokens are signed with the project's `SECRET_KEY`. Anyone with that key can forge tokens, so it must never be committed |
 | `AUTH_HEADER_TYPES` | header looks like `Authorization: Bearer <token>` |
 | `LEEWAY` | clock-skew tolerance in seconds |
@@ -579,13 +636,13 @@ class LogoutView(APIView):
             token.blacklist()
 
             return Response(
-                {"message": "Successfully logged out."},
+                {"detail": "Successfully logged out."},
                 status=status.HTTP_205_RESET_CONTENT
             )
 
         except TokenError:
             return Response(
-                {"error": "Invalid or expired refresh token."},
+                {"detail": "Invalid or expired refresh token."},
                 status=status.HTTP_400_BAD_REQUEST
             )
 ```
@@ -595,13 +652,20 @@ class LogoutView(APIView):
 - `serializer.is_valid(raise_exception=True)` turns bad input into an automatic 400.
 - It is `AllowAny` because logging out should work even with an expired access token.
 
-> **Important, the blacklist app is not installed.** `token.blacklist()` and
+> **Important, the blacklist app must be installed.** `token.blacklist()` and
 > `BLACKLIST_AFTER_ROTATION` only work when
-> `'rest_framework_simplejwt.token_blacklist'` is in `INSTALLED_APPS` (and you
-> have run `python manage.py migrate`). In this repo it is **not** listed in
-> `config/settings.py`, so the `RefreshToken` class has no `blacklist` method
-> and `/api/logout/` fails with a server error, and rotated tokens are not
-> actually invalidated. Exercise 5 asks you to fix it.
+> `'rest_framework_simplejwt.token_blacklist'` is in `INSTALLED_APPS` **and** you
+> have run `python manage.py migrate`. *What was wrong:* the app used to be
+> missing from `config/settings.py`, so `RefreshToken` had no `blacklist` method,
+> `/api/logout/` crashed with a server error, and rotated refresh tokens were
+> never actually invalidated. *How it is fixed:* `config/settings.py` now lists
+> `'rest_framework_simplejwt.token_blacklist',` in `INSTALLED_APPS`. *Why it
+> works:* the app adds two tables, **outstanding tokens** (every refresh token the
+> server issued) and **blacklisted tokens** (the revoked ones). When you build a
+> `RefreshToken(...)` from a string, SimpleJWT checks it against the blacklist and
+> raises `TokenError` if it is listed, which `LogoutView` turns into a clean 400.
+> If you ever see `no such table: token_blacklist_outstandingtoken`, you forgot to
+> run `migrate` after adding the app.
 
 ---
 
@@ -656,8 +720,11 @@ curl -X POST http://127.0.0.1:8000/v1/blogs/ \
   -d '{"title": "From the API", "body": "Hello", "author": 1, "is_published": true}'
 ```
 
-Expected: `201 Created` and the new article as JSON (for a user with the Author or
-Editor group, or staff). Then:
+Expected: `201 Created` and the new article as JSON, now including its `"id"`
+(for a user with the Author or Editor group, or staff). An Author may leave
+`"author"` out: the server stamps their own profile. An Editor or staff member
+who has no Author profile **must** send it, otherwise they get
+`400 {"author": ["This field is required."]}`. Then:
 
 ```bash
 curl -X PATCH http://127.0.0.1:8000/v1/blogs/7/ \
@@ -686,6 +753,23 @@ curl -X POST http://127.0.0.1:8000/api/logout/ \
 Because rotation is on, **always store the new refresh token** that
 `/api/token/refresh/` returns.
 
+A successful logout answers `205` with `{"detail": "Successfully logged out."}`.
+Logging out is only real if the token is now useless, so prove it by sending the
+**same** refresh token a second time:
+
+```bash
+curl -i -X POST http://127.0.0.1:8000/api/logout/ \
+  -H "Content-Type: application/json" -d '{"refresh": "PASTE_REFRESH"}'
+# first call:  HTTP 205  {"detail": "Successfully logged out."}
+
+curl -i -X POST http://127.0.0.1:8000/api/logout/ \
+  -H "Content-Type: application/json" -d '{"refresh": "PASTE_REFRESH"}'
+# second call: HTTP 400  {"detail": "Invalid or expired refresh token."}
+```
+
+The same applies to `/api/token/refresh/`: a blacklisted refresh token is
+rejected there too, so a stolen copy cannot mint new access tokens.
+
 ### Calling it from Python
 
 ```python
@@ -710,11 +794,14 @@ DRF produces consistent JSON errors, so clients can handle them in one place.
 | Unknown id | 404 | `{"detail": "No Article matches the given query."}` (wording varies by DRF version) |
 | Validation error | 400 | `{"title": ["This field is required."], "author": ["Invalid pk \"99\" - object does not exist."]}` |
 | Wrong verb | 405 | `{"detail": "Method \"POST\" not allowed."}` |
-| Logout, bad token | 400 | `{"error": "Invalid or expired refresh token."}` (custom, from `LogoutView`) |
+| Logout, bad or already-used token | 400 | `{"detail": "Invalid or expired refresh token."}` (custom, from `LogoutView`) |
+| Create without an author (Editor/staff, no `author` sent) | 400 | `{"author": ["This field is required."]}` |
 
 Rule: validation errors are a **dictionary keyed by field name**, everything else
-uses `"detail"`. The custom logout view uses `"error"` and `"message"` instead,
-a small inconsistency you can harmonise.
+uses `"detail"`. The custom logout view used to answer with `"error"` and
+`"message"` keys, an inconsistency with the rest of the API. It now uses
+`"detail"` for both success and failure, so a client needs one code path for
+messages.
 
 ---
 
@@ -755,8 +842,12 @@ URLs (`blogs/urls.py`):
 ```python
     path("api/schema/", SpectacularAPIView.as_view(), name="schema"),
     path('api/schema/swagger-ui/', SpectacularSwaggerView.as_view(url_name='schema'), name='swagger-ui'),
-    path("api/docs/", SpectacularSwaggerView.as_view(url_name="schema"), name="swagger-ui"),
+    path("api/docs/", SpectacularSwaggerView.as_view(url_name="schema"), name="api-docs"),
 ```
+
+Notice the two Swagger routes have different names (`swagger-ui` and
+`api-docs`). URL names must be unique, because `{% url %}` and `reverse()` look
+a name up project-wide; see [guide 03](03-urls-views-and-templates.md), section 2.4.
 
 | URL | What it serves |
 |---|---|
@@ -893,37 +984,44 @@ The route would be `POST /v1/blogs/7/like/`.
 | `401 token_not_valid` after a while | Access token lived 15 min | Call `/api/token/refresh/` for a new one |
 | Header sent but still 401 | Wrote `Token ...` or `JWT ...`, or pasted `Bearer ` twice in Swagger | Use exactly `Bearer <token>`; in Swagger paste only the token |
 | `403 You do not have permission` | User is a Viewer or not in the Author/Editor group | Check role and groups (section 5), or use a staff account |
-| `400 {"author": ["This field is required."]}` | Serializer requires `author`; `perform_create` only overrides it after validation | Send `"author": <id>` in the JSON |
+| `400 {"author": ["This field is required."]}` | An Editor/staff user with no Author profile did not name an author (Authors do not need to) | Send `"author": <id>` in the JSON |
+| An Author cannot see someone else's draft (404) | Intended: `get_queryset` hides drafts from everyone except staff, Editors and the draft's own author | Publish it, or use an Editor/staff account |
 | `400 JSON parse error` | Missing `Content-Type: application/json` or bad quotes (very common in PowerShell) | Add the header; use `curl.exe` and a body file on Windows |
 | `curl` in PowerShell asks about parameters or prints an HTML object | `curl` is an alias of `Invoke-WebRequest` | Type `curl.exe` |
 | `405 Method not allowed` | PUT/PATCH/DELETE on the list URL, or POST on a detail URL | Check the verb table in section 4 |
 | `404 Invalid page` | Page number beyond the last | Read `next` in the response instead of counting |
 | POST works in Swagger but 403 in the browser form | Different auth: the site uses sessions + CSRF, the API uses JWT | Use the right mechanism for each |
-| Logout returns 500 | `token_blacklist` app not installed | See the warning in section 6 |
+| Logout returns 500 or `no such table: token_blacklist_...` | `token_blacklist` app not installed, or `migrate` not run after adding it | `'rest_framework_simplejwt.token_blacklist'` is in `INSTALLED_APPS` now; run `python manage.py migrate` (section 6) |
+| Second logout with the same token returns 400 | Correct: the token is blacklisted | Nothing to fix; log in again for a new refresh token |
 | Changes to `SIMPLE_JWT` have no effect on existing tokens | Lifetime is baked into each token when issued | Log in again for a new token |
 
 ---
 
 ## Exercises
 
-1. **Expose the id.** Add `'id'` to `ArticleSerializer.fields` and confirm the
-   JSON now has it. Why is it safe (and useful) to expose it?
+1. **Read-only id.** `'id'` is now in `ArticleSerializer.fields`. Confirm a
+   `POST` that sends `"id": 999` does not choose the new article's id (a
+   primary key is read-only automatically), and explain why it is safe and
+   useful to expose it.
 2. **Search.** Add `?search=django` support to `BlogViewSet`
    (`filter_backends = [SearchFilter]`, `search_fields = ['title', 'body']`),
    then confirm the new parameter shows up in `/api/docs/`.
-3. **Hide drafts from the public.** Currently the queryset includes unpublished
-   articles, so anonymous users can read drafts. Override `get_queryset()` so
-   that anonymous and Viewer users only see `is_published=True`, while editors
-   and the article's author see everything. Write tests with `APIClient`
-   (see [09-testing.md](09-testing.md)).
+3. **Prove the drafts are private.** `BlogViewSet.get_queryset()` hides drafts
+   from the public. Write tests with `APIClient` (see
+   [09-testing.md](09-testing.md)) showing that an anonymous list and
+   retrieve of a draft return nothing / 404, that the draft's author and an
+   Editor can fetch it, and that a different Author gets 404. As an extension,
+   let a Viewer see only published articles even when authenticated (what
+   would you change in `get_queryset`?).
 4. **A custom action.** Implement the `like` action from section 11, with
    a test that calling it twice toggles the like and that an anonymous call
    returns 401.
-5. **Make logout real.** Add `'rest_framework_simplejwt.token_blacklist'` to
-   `INSTALLED_APPS`, run `python manage.py migrate`, then verify: after
-   `/api/logout/`, calling `/api/token/refresh/` with the same refresh token
-   returns 401. Also verify rotation: reuse of an old refresh token after a
-   refresh must fail.
+5. **Verify logout is real.** The blacklist app is installed, so check it end
+   to end: after `/api/logout/`, calling `/api/token/refresh/` with the same
+   refresh token returns 401, and a second `/api/logout/` with it returns 400.
+   Also verify rotation: reuse of an old refresh token after a refresh must
+   fail. Then turn it into an automated test (hint: build the token with
+   `RefreshToken.for_user(user)` and `str()` it).
 6. **Throttling (stretch).** Add `DEFAULT_THROTTLE_CLASSES` /
    `DEFAULT_THROTTLE_RATES` to `REST_FRAMEWORK` so anonymous clients are limited
    to 60 requests per minute, and the token endpoint is harder to brute-force.
@@ -937,7 +1035,8 @@ The route would be `POST /v1/blogs/7/like/`.
 - A **serializer** validates and converts; a **viewset** supplies the actions; a **router** supplies the URLs.
 - `annotate` computes like/rating/comment counts in the database; serializer fields marked `read_only` just display them.
 - **Permissions** are layered: `has_permission` (the endpoint) and `has_object_permission` (the row). The API reads Django groups, mirrored from `Profile.role`.
-- **JWT**: short access token for requests, long refresh token to renew, rotation to limit reuse, blacklist to revoke (which this repo still needs the blacklist app for).
+- **JWT**: short access token for requests, long refresh token to renew, rotation to limit reuse, blacklist to revoke (this needs `rest_framework_simplejwt.token_blacklist` in `INSTALLED_APPS` plus `migrate`, which the project now has).
+- `get_queryset()` shapes what each caller can see (drafts are private); `perform_create` stamps the author server-side.
 - **Swagger UI** (`/api/docs/`) is generated from the code, so it never lies about what the code does.
 - Endpoints live at `/v1/blogs/` and `/v1/authors/`; the version prefix lets you evolve safely.
 

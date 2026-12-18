@@ -253,13 +253,13 @@ touching models before the app registry is loaded. If you forget this, the signa
 
 ```python
 @receiver(post_save, sender=settings.AUTH_USER_MODEL)
-def create_profile(sender, instance, created, **kwargs):
-    """Every new user gets a Profile automatically."""
-    if created:
+def create_profile(sender, instance, created, raw=False, **kwargs):
+    """Every new user gets a Profile automatically (not while loading fixtures: they carry their own)."""
+    if created and not raw:
         Profile.objects.get_or_create(user=instance)
 ```
 
-Explained in [guide 06](06-authentication.md). Note it uses `get_or_create` so a race or a second call is harmless.
+Explained in [guide 06](06-authentication.md). Note it uses `get_or_create` so a race or a second call is harmless, and that it returns early when `raw=True` (section 9.1).
 `sender=settings.AUTH_USER_MODEL` is a string; `@receiver` accepts it, which keeps the code valid if the user model is ever swapped.
 
 ## 6. Signals 2 and 3 - role to group sync, and "remember the previous state"
@@ -277,13 +277,16 @@ def remember_previous_role(sender, instance, **kwargs):
 
 
 @receiver(post_save, sender=Profile)
-def sync_role_groups(sender, instance, created, **kwargs):
+def sync_role_groups(sender, instance, created, raw=False, **kwargs):
     """Mirror Profile.role onto Django groups so DRF's group checks keep working."""
+    if raw:      # loaddata supplies the group memberships itself
+        return
     user = instance.user
     wanted = set(ROLE_GROUPS[instance.role])
     current = set(user.groups.filter(name__in=MANAGED_GROUPS).values_list("name", flat=True))
-    for name in current - wanted:
-        user.groups.remove(Group.objects.get(name=name))
+    stale = Group.objects.filter(name__in=current - wanted)   # filter, not get: a deleted group is fine
+    if stale:
+        user.groups.remove(*stale)
     for name in wanted - current:
         group, _ = Group.objects.get_or_create(name=name)
         user.groups.add(group)
@@ -332,7 +335,9 @@ Django's auth system sends its own signals. `accounts/signals.py` records them:
 def _client_ip(request):
     if request is None:
         return None
-    forwarded = request.META.get("HTTP_X_FORWARDED_FOR")
+    # X-Forwarded-For is client-controlled: only believe it behind a proxy you run
+    # (set TRUST_X_FORWARDED_FOR=True in .env then), else anyone could forge their IP.
+    forwarded = request.META.get("HTTP_X_FORWARDED_FOR") if settings.TRUST_X_FORWARDED_FOR else None
     return (forwarded.split(",")[0].strip() if forwarded else request.META.get("REMOTE_ADDR")) or None
 
 
@@ -369,7 +374,7 @@ Points to teach:
 
 - `request` can be `None` (for example, when `login` is invoked programmatically), hence the guard in `_client_ip`.
 - `credentials` in `user_login_failed` holds what was submitted; passwords are **scrubbed** by Django before the signal. We store only the first 150 characters of the username.
-- `X-Forwarded-For` can be forged by a client unless your reverse proxy overwrites it. Treat the IP as informational ([12 - Deployment and security](12-deployment-and-security.md)).
+- `X-Forwarded-For` is just a header, so any client can forge it. *What was wrong:* `_client_ip` used to believe it unconditionally, so a visitor could write any IP they liked into the audit log. *How it is fixed:* the header is only read when `settings.TRUST_X_FORWARDED_FOR` is `True` (default `False`, from `.env`); otherwise the address of the real connection, `REMOTE_ADDR`, is used. *Why a setting?* Behind a load balancer `REMOTE_ADDR` is the balancer's address, so there you do want the header, but only because your own proxy overwrites it. Even then, treat the IP as informational ([12 - Deployment and security](12-deployment-and-security.md)).
 - Two-factor logins are logged only when the second step succeeds, because `login()` is only called then ([guide 07](07-social-login-and-two-factor.md)).
 - The admin dashboard (lesson 21, [11 - Admin dashboard](11-admin-dashboard.md)) shows this log. The `account_status` event is written directly by `console/views.py`, not by a signal.
 
@@ -388,8 +393,10 @@ def remember_publish_state(sender, instance, **kwargs):
 
 
 @receiver(post_save, sender=Article)
-def notify_subscribers(sender, instance, **kwargs):
+def notify_subscribers(sender, instance, raw=False, **kwargs):
     """Email newsletter subscribers the first time an article becomes published."""
+    if raw:      # loading fixtures/dumps must never email anyone
+        return
     if instance.is_published and not getattr(instance, "_was_published", False):
         transaction.on_commit(lambda: _send_notifications(instance))
 
@@ -442,27 +449,39 @@ an article (but also hides errors). How mail backends and SMTP settings work is 
 ### 9.1 Signals and fixtures (`loaddata`, `raw=True`)
 
 When Django loads a fixture, it saves each object with `raw=True` and **still fires `post_save`**.
-Our `create_profile` does not look at `raw`, so loading a fixture that contains users and profiles can:
+A handler that ignores `raw` therefore misbehaves while loading data. Three things used to go wrong here:
 
-1. Save the `User` from the fixture, which fires `create_profile`, which creates an empty Profile.
-2. Then load the fixture's own `Profile` row for the same user, which collides with the one-to-one constraint (`IntegrityError: UNIQUE constraint failed`) or overwrites it.
+1. `create_profile` ran for the `User` from the fixture and created an empty Profile. Then the fixture's own `Profile` row for the same user collided with it (`IntegrityError: UNIQUE constraint failed`) or overwrote it.
+2. `sync_role_groups` ran for each loaded `Profile` and reshuffled group memberships, although the fixture already contains them (and the related rows may not even be loaded yet).
+3. `notify_subscribers` ran for each loaded published `Article` and emailed every subscriber, a very nasty surprise when restoring a backup or copying data to a new database.
 
-The standard defence is to skip the handler for raw saves:
+*How it is fixed.* The standard defence is to skip the handler for raw saves, and all three receivers now do:
 
 ```python
-@receiver(post_save, sender=settings.AUTH_USER_MODEL)
-def create_profile(sender, instance, created, raw=False, **kwargs):   # illustrative change
+def create_profile(sender, instance, created, raw=False, **kwargs):
     if created and not raw:
         Profile.objects.get_or_create(user=instance)
+
+def sync_role_groups(sender, instance, created, raw=False, **kwargs):
+    if raw:      # loaddata supplies the group memberships itself
+        return
+    ...
+
+def notify_subscribers(sender, instance, raw=False, **kwargs):
+    if raw:      # loading fixtures/dumps must never email anyone
+        return
+    ...
 ```
 
-(illustrative; the repo's version does not have this guard). Related rule: with `raw=True` never touch other tables in the handler,
-because related fixture rows may not be loaded yet. `sync_role_groups` also queries `instance.user`
-and creates groups, so it has the same exposure.
+*Why.* With `raw=True` the data is already complete and is the source of truth, so a handler should not add, change or announce anything. The related rule: with `raw=True` never touch other tables in the handler, because related fixture rows may not be loaded yet.
+
+While we are in `sync_role_groups`, a second bug was fixed: it used `Group.objects.get(name=name)` to find groups to remove, which raises `DoesNotExist` if someone deleted that group. It now uses `Group.objects.filter(name__in=...)` and removes whatever it finds, so a missing group is simply nothing to remove. Rule of thumb: `get()` when absence is an error, `filter()` when absence is fine.
+
+The project proves the fix with a test, `LoadDataSignalTests` in `accounts/tests/test_rbac.py`. It dumps a user, profile and article with `serializers.serialize`, deletes them, reloads them with `serializers.deserialize(...)` and `obj.save()` (the same path as `manage.py loaddata`, so `raw=True`), then asserts the role survived, there is exactly one article, and `mail.outbox` is empty. See [guide 09](09-testing.md).
 
 Moving data between databases (for example SQLite to PostgreSQL with `dumpdata` / `loaddata`)
-is exactly when you hit this; exclude the auto-created tables with
-`dumpdata --exclude accounts.profile --exclude auth.permission --exclude contenttypes`, or disable the receivers temporarily.
+is when this matters most. The signal traps are fixed in code, but other loaddata advice still applies (primary-key collisions and sequence resets are covered in [guide 12](12-deployment-and-security.md)). As belt and braces you can still exclude auto-created tables with
+`dumpdata --exclude auth.permission --exclude contenttypes`.
 See [01](01-project-setup-and-settings.md) and [12](12-deployment-and-security.md) for database notes.
 
 ### 9.2 Duplicate Profile creation
@@ -588,7 +607,9 @@ python manage.py test accounts.tests.test_rbac blogs
 | Signal fires twice | Module imported under two names, or receiver registered twice | Use `dispatch_uid` |
 | `RecursionError` in a `post_save` handler | Handler saves the same model | Use `update()`/`update_fields` or a guard |
 | `IntegrityError` creating a Profile | Signal already created it | Use `get_or_create` |
-| `loaddata` fails on unique Profile | Fixture row collides with the signal-created row | Skip `raw=True` saves in the receiver or exclude the table from the dump |
+| `loaddata` fails on unique Profile, or emails subscribers | A receiver ignores `raw=True` (fixed here in `create_profile`, `sync_role_groups`, `notify_subscribers`) | Take `raw=False` in the receiver and return early when it is `True` |
+| `Group.DoesNotExist` when a role changes | Handler used `Group.objects.get(...)` for a group that was deleted | Use `filter()` (as `sync_role_groups` now does) |
+| Audit log shows a made-up IP | Header `X-Forwarded-For` forged by the client | Leave `TRUST_X_FORWARDED_FOR=False` unless a proxy you control sets it |
 | Role changed in code, groups unchanged | Used `QuerySet.update()` which skips signals | Call `profile.save()` |
 | Emails not sent in a test | `on_commit` callbacks do not run in `TestCase` transactions | `with self.captureOnCommitCallbacks(execute=True):` |
 | Everyone gets 403 on a path | Prefix in `ROLE_PROTECTED_PATHS` is broader than intended (longest prefix wins) | Check prefixes and trailing slashes |
@@ -600,7 +621,7 @@ python manage.py test accounts.tests.test_rbac blogs
 2. **Config.** Add `'/payments/': ('admin', 'editor', 'author', 'viewer')` to `ROLE_PROTECTED_PATHS` only if the app has private payment pages; otherwise add a rule for `/api/private/` and confirm the longest-prefix behaviour with a test.
 3. **Middleware.** Write a `RequestTimingMiddleware` that measures time around `self.get_response(request)` and adds an `X-Response-Time-ms` header. Register it first in the list, and then last; does the measured time differ? Why?
 4. **Signal.** Add a `post_save` receiver on `Comment` (see [10 - Engagement, comments and uploads](10-engagement-comments-and-uploads.md)) that prints a log line. Then convert it to `transaction.on_commit`. Add a test using `captureOnCommitCallbacks`.
-5. **Hardening.** Make `create_profile` safe for fixtures using the `raw` argument, then write a test that loads a small fixture of a user plus profile without errors. Explain what `sync_role_groups` should do when `raw=True`.
+5. **Prove the hardening.** The three receivers now return early on `raw=True`. Without looking at `LoadDataSignalTests`, write your own test that dumps a user with a profile (`serializers.serialize("json", ...)`), deletes them, loads the JSON back with `serializers.deserialize` and checks there is exactly one Profile. Then temporarily remove the `not raw` guard from `create_profile` and watch the test fail. As an extension, write a test for `TRUST_X_FORWARDED_FOR` using `override_settings` and `RequestFactory` that checks `_client_ip` ignores a forged header by default.
 
 ## 14. Recap
 
@@ -610,7 +631,8 @@ python manage.py test accounts.tests.test_rbac blogs
 - The project uses signals for profile creation, role-group sync, the login/logout/failed-login audit log and subscriber emails.
 - `pre_save` + `post_save` together let you detect *changes* (previous role, previous publish state).
 - Use `transaction.on_commit` for side effects that must only happen if the data was really saved.
-- Watch for `raw=True` fixtures, duplicate creation, queryset `update()` skipping signals, slow handlers, and the hidden nature of signals.
+- Receivers must honour `raw=True` (fixtures): `create_profile`, `sync_role_groups` and `notify_subscribers` return early, so loading data never duplicates profiles, reshuffles groups or sends email. Likewise `_client_ip` only trusts `X-Forwarded-For` when `TRUST_X_FORWARDED_FOR` is on.
+- Watch for duplicate creation, queryset `update()` skipping signals, slow handlers, and the hidden nature of signals.
 - Choose the tool by purpose: decorator for one view, middleware for many URLs, signal for side effects, template filter for display only.
 
 ## Next

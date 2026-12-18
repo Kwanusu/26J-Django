@@ -206,6 +206,7 @@ INSTALLED_APPS = [
     'allauth.socialaccount.providers.google',
     'rest_framework',
     'rest_framework_simplejwt',
+    'rest_framework_simplejwt.token_blacklist',   # makes RefreshToken.blacklist() (API logout) work
     'drf_spectacular',
     'blogs',
     'accounts',
@@ -221,6 +222,8 @@ Three groups:
 1. **Django's built-ins** (`auth`, `sessions`, `messages`, `staticfiles`, `sites`).
 2. **Third-party apps** (`allauth`, `rest_framework`, ...).
 3. **Our apps** (`blogs`, `accounts`, `console`, `payments`).
+
+`rest_framework_simplejwt.token_blacklist` is an app that ships *with* SimpleJWT and owns two tables (outstanding and blacklisted tokens). Without it, `RefreshToken.blacklist()` has nowhere to record anything, so API logout cannot revoke a token. Because it brings migrations, adding it means running `python manage.py migrate` ([guide 05](05-rest-api.md) shows why this matters).
 
 Note the first line: instead of `'django.contrib.admin'` the project uses a custom config class that restricts the Django admin to superusers ([guide 11](11-admin-dashboard.md)).
 
@@ -327,6 +330,20 @@ Why this design? One codebase, two environments. On your laptop you use a local 
 
 The first commented block shows SQLite, Django's zero-setup default. It is fine for learning but this project targets PostgreSQL.
 
+**The test-run override.** At the very bottom of `settings.py` there is one more block that replaces `DATABASES` in a special case:
+
+```python
+# `manage.py test` must never touch a real database. Django would try to create a
+# test_<name> database on whatever DATABASE_URL points at (e.g. Supabase), so tests
+# run on in-memory SQLite, and static files skip the WhiteNoise manifest (which
+# needs `collectstatic` first).
+if 'test' in sys.argv[1:2]:
+    DATABASES = {'default': {'ENGINE': 'django.db.backends.sqlite3', 'NAME': ':memory:'}}
+    STORAGES['staticfiles'] = {'BACKEND': 'django.contrib.staticfiles.storage.StaticFilesStorage'}
+```
+
+`sys.argv` is the list of words typed on the command line, so for `python manage.py test` it is `['manage.py', 'test']` and `sys.argv[1:2]` is `['test']`. When Django runs tests it builds a *separate* `test_<name>` database next to your real one. On a hosted server that means creating databases you may not be allowed to create, and slowly. An in-memory SQLite database costs nothing and vanishes afterwards. The same block swaps the static files storage for the plain one, because the WhiteNoise manifest storage refuses to render `{% static %}` until `collectstatic` has produced its manifest. This is a reusable pattern: *make the test run independent of the environment*. [Guide 09](09-testing.md) explains the consequences.
+
 ### 4.7 Password validators
 
 `AUTH_PASSWORD_VALIDATORS` lists four built-in checks (not too similar to the username, minimum length, not a common password, not all digits). They run when users register or change passwords.
@@ -423,7 +440,22 @@ ALLOWED_HOSTS += ['localhost', '127.0.0.1'] + [
 ]
 ```
 
-`ALLOWED_HOSTS` is a security list of hostnames Django will answer. It starts as `[]` earlier in the file and grows here with localhost, the site's own host and the public callback host.
+`ALLOWED_HOSTS` is a security list of hostnames Django will answer. It starts as `[]` earlier in the file and grows here with localhost, the site's own host and the public callback host. Because `SITE_URL` and the callback URL often share a host (or the host is already listed), the next line removes duplicates while keeping the order:
+
+```python
+ALLOWED_HOSTS = list(dict.fromkeys(ALLOWED_HOSTS))   # drop duplicates, keep order
+```
+
+(`dict.fromkeys` keeps the first occurrence of each key and dicts remember insertion order, a handy Python idiom for de-duplicating a list.)
+
+One more setting lives here, a security switch:
+
+```python
+# Believe the X-Forwarded-For header (audit-log IPs) only when a trusted proxy sets it.
+TRUST_X_FORWARDED_FOR = config('TRUST_X_FORWARDED_FOR', default=False, cast=bool)
+```
+
+Behind a load balancer the real visitor address arrives in the `X-Forwarded-For` header. But that header is just text, and any client can send a fake one. So it is only believed when you set `TRUST_X_FORWARDED_FOR=True`, which you do only when a proxy you control overwrites it ([guide 08](08-middleware-and-signals.md) and [guide 12](12-deployment-and-security.md)).
 
 ---
 
@@ -463,6 +495,7 @@ A `.env` file is `NAME=value`, one per line, no quotes needed, `#` for comments.
 | `EMAIL_HOST`, `EMAIL_PORT`, `EMAIL_USE_TLS`, `EMAIL_USE_SSL` | no | SMTP connection |
 | `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD` | no | SMTP login |
 | `DEFAULT_FROM_EMAIL`, `SERVER_EMAIL` | no | Sender addresses |
+| `TRUST_X_FORWARDED_FOR` | no (False) | `True` only behind a proxy you control; lets the audit log read the visitor IP from `X-Forwarded-For` |
 | `CONTACT_RECIPIENT` | no | Who receives contact-form messages |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | no | "Continue with Google" |
 | `GOOGLE_MAPS_API_KEY`, `OFFICE_NAME`, `OFFICE_ADDRESS`, `OFFICE_LAT`, `OFFICE_LNG` | no | Contact-page map |
@@ -578,6 +611,7 @@ if settings.DEBUG:
 | Site loads but data is gone after switching `DATABASE_URL` | Different database = different data | `migrate` the new one, then re-seed or copy data |
 | `TemplateDoesNotExist: base.html` | App missing from `INSTALLED_APPS` or file in wrong folder | Add the app; keep templates in `<app>/templates/` |
 | `DisallowedHost` | Hostname not in `ALLOWED_HOSTS` | Add it (here: derive from `SITE_URL`) |
+| `python manage.py test` tries to create a database on the hosted server | Test run used `DATABASE_URL` | Already handled: the `'test' in sys.argv[1:2]` block forces in-memory SQLite |
 | `{{ site_name }}` renders empty | Context processor not registered, or template rendered without `request` | Check `TEMPLATES`, use `render(request, ...)` |
 | Static files 404 in production | `collectstatic` not run | Run it; WhiteNoise serves `STATIC_ROOT` |
 
