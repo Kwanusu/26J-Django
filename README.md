@@ -34,6 +34,7 @@ same order.
 | 22 | Article detail page (full text, cover image, like and star icons, draft preview) | `blogs/views.py::article_detail`, `blogs/templates/article_detail.html` |
 | 23 | Comments on articles (post, owner/moderator delete, admin moderation page) and a custom 404 page | `Comment` model, `blogs/views.py::add_comment`, `blogs/templates/404.html` |
 | 24 | Integrations: email, M-Pesa STK Push, Google Maps | `docs/integrations.md`, `config/emailing.py`, `payments/` |
+| 25 | React front end consuming the API (CORS, JWT) | `docs/13-react-frontend.md`, `frontend/` |
 
 ## Setup
 
@@ -65,6 +66,7 @@ DEFAULT_FROM_EMAIL=Sauti <no-reply@example.com>
 GOOGLE_CLIENT_ID=                # optional, only needed for "Continue with Google"
 GOOGLE_CLIENT_SECRET=
 GOOGLE_MAPS_API_KEY=            # contact-page map (see docs/integrations.md)
+FRONTEND_URL=http://localhost:5173   # React app origin(s), comma-separated (CORS)
 MPESA_ENVIRONMENT=sandbox        # M-Pesa keys: see docs/integrations.md
 # DATABASE_URL=                 # optional hosted Postgres; overrides DB_* when set
 ```

@@ -201,3 +201,29 @@ class GoogleLoginTwoFactorTests(TestCase):
         request = self._request()
         AccountAdapter().login(request, user)
         self.assertEqual(request.session["_auth_user_id"], str(user.pk))
+
+
+class SplitAuthPageTests(TestCase):
+    PASSWORD = "a-long-unusual-pass-42"
+
+    def test_pages_render_the_new_layout_with_real_numbers(self):
+        for name in ("login", "register"):
+            response = self.client.get(reverse(name))
+            self.assertContains(response, "Stories")
+            self.assertContains(response, "data-toggle-password")
+            self.assertEqual(response.context["story_count"], 0)
+        self.assertContains(self.client.get(reverse("login")), "Keep me signed in")
+
+    def test_register_errors_appear_next_to_the_field(self):
+        response = self.client.post(reverse("register"), {
+            "username": "wambui", "email": "w@example.com", "password1": "12345678", "password2": "12345678"})
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "role=\"alert\"")
+
+    def test_keep_me_signed_in_controls_session_length(self):
+        user = User.objects.create_user("amina", "amina@example.com", self.PASSWORD)
+        self.client.post(reverse("login"), {"username": "amina", "password": self.PASSWORD})
+        self.assertTrue(self.client.session.get_expire_at_browser_close())
+        self.client.logout()
+        self.client.post(reverse("login"), {"username": "amina", "password": self.PASSWORD, "remember_me": "on"})
+        self.assertFalse(self.client.session.get_expire_at_browser_close())

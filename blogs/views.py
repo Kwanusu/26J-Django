@@ -15,6 +15,7 @@ from django.urls import reverse
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.utils import timezone
 import datetime
+from .covers import cover_svg
 from .engagement import attach_user_state, with_engagement
 from .models import Article, Author, Comment, Food, Like, Rating
 from django.contrib import messages
@@ -111,6 +112,16 @@ class StaffOrReadOnlyPermission(permissions.BasePermission):
             and user.is_authenticated
             and (user.is_staff or user_in_group(user, "Editor"))
         )    
+
+def article_cover(request, pk):
+    """Generated cover art (SVG) for an article. It depends only on the title, so it can be cached hard."""
+    title = Article.objects.filter(pk=pk).values_list('title', flat=True).first()
+    if title is None:
+        raise Http404
+    response = HttpResponse(cover_svg(f'{pk}:{title}'), content_type='image/svg+xml')
+    response['Cache-Control'] = 'public, max-age=86400'
+    return response
+
 
 def home(request):
     """Homepage: proves the request -> URL -> View -> response cycle works.

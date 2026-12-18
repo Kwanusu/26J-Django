@@ -84,3 +84,73 @@ class LocationApiTests(TestCase):
         self.assertEqual((data['name'], data['lat'], data['lng']), ('HQ', -1.28, 36.82))
         self.assertIn('destination=-1.28,36.82', data['directions_url'])
         self.assertNotIn('key', ' '.join(data).lower())     # never leak the Maps API key
+
+
+class TokenLoginTwoFactorTests(TestCase):
+    """POST /api/token/ must not let a password alone bypass 2FA."""
+
+    def _token(self, username='ada', password='pw-12345-xyz'):
+        return self.client.post(reverse('token_obtain_pair'), {'username': username, 'password': password},
+                                content_type='application/json')
+
+    def test_normal_login_and_email_login_work(self):
+        User.objects.create_user('ada', 'ada@example.com', 'pw-12345-xyz')
+        self.assertIn('access', self._token().json())
+        self.assertIn('access', self._token('ada@example.com').json())    # EmailOrUsernameBackend
+
+    def test_wrong_password_is_401(self):
+        User.objects.create_user('ada', 'ada@example.com', 'pw-12345-xyz')
+        self.assertEqual(self._token(password='nope').status_code, 401)
+
+    def test_two_factor_accounts_are_refused_with_403(self):
+        user = User.objects.create_user('ada', 'ada@example.com', 'pw-12345-xyz')
+        user.profile.two_factor_enabled = True
+        user.profile.totp_secret = 'JBSWY3DPEHPK3PXP'
+        user.profile.save()
+        response = self._token()
+        self.assertEqual(response.status_code, 403)
+        self.assertNotIn('access', response.json())
+
+
+class RegisterApiTests(TestCase):
+    URL = '/api/auth/register/'
+
+    def post(self, **overrides):
+        body = {'username': 'wambui', 'email': 'Wambui@Example.com', 'password': 'a-long-unusual-pass-42'}
+        body.update(overrides)
+        return self.client.post(self.URL, body, content_type='application/json')
+
+    def test_creates_a_viewer_and_returns_working_tokens(self):
+        response = self.post()
+        self.assertEqual(response.status_code, 201)
+        body = response.json()
+        self.assertEqual(body['user']['email'], 'wambui@example.com')
+        user = User.objects.get(username='wambui')
+        self.assertEqual(user.profile.role, 'viewer')
+        me = self.client.get('/api/me/', HTTP_AUTHORIZATION=f"Bearer {body['access']}")
+        self.assertEqual(me.json()['username'], 'wambui')
+
+    def test_password_is_validated_and_never_echoed(self):
+        response = self.post(password='12345678')
+        self.assertEqual(response.status_code, 400)
+        self.assertIn('password', response.json())
+        self.assertNotIn('12345678', response.content.decode())
+        self.assertFalse(User.objects.filter(username='wambui').exists())
+
+    def test_duplicate_username_and_email_are_rejected_case_insensitively(self):
+        self.assertEqual(self.post().status_code, 201)
+        self.assertIn('username', self.post(username='WAMBUI', email='other@example.com').json())
+        self.assertIn('email', self.post(username='other', email='WAMBUI@example.com').json())
+
+    def test_registration_is_rate_limited(self):
+        from django.core.cache import cache
+        cache.clear()
+        from rest_framework.throttling import ScopedRateThrottle
+        with mock.patch.object(ScopedRateThrottle, 'THROTTLE_RATES', {'register': '2/hour'}):
+            codes = [self.post(username=f'user{i}', email=f'u{i}@example.com').status_code for i in range(3)]
+        self.assertEqual(codes, [201, 201, 429])
+        cache.clear()
+
+    def test_is_documented(self):
+        paths = self.client.get(reverse('schema'), {'format': 'json'}).json()['paths']
+        self.assertIn('/api/auth/register/', paths)

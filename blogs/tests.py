@@ -328,3 +328,62 @@ class ApiDocsTests(TestCase):
         schema = self.client.get(reverse('schema'), {'format': 'json'}).json()
         self.assertIn('/v1/blogs/', schema['paths'])
         self.assertIn('/api/logout/', schema['paths'])   # plain APIViews need extend_schema to appear
+
+
+class CorsAndAuthorPrivacyTests(TestCase):
+    """The React front end lives on another origin; it must be allowed, and nobody else."""
+
+    @override_settings(CORS_ALLOWED_ORIGINS=['http://localhost:5173'])
+    def test_front_end_origin_is_allowed_and_others_are_not(self):
+        ok = self.client.get(reverse('blogs-list'), HTTP_ORIGIN='http://localhost:5173')
+        self.assertEqual(ok.headers.get('Access-Control-Allow-Origin'), 'http://localhost:5173')
+        evil = self.client.get(reverse('blogs-list'), HTTP_ORIGIN='https://evil.example')
+        self.assertNotIn('Access-Control-Allow-Origin', evil.headers)
+
+    @override_settings(CORS_ALLOWED_ORIGINS=['http://localhost:5173'])
+    def test_preflight_for_authenticated_requests(self):
+        response = self.client.options(reverse('api_payment_create'), HTTP_ORIGIN='http://localhost:5173',
+                                       HTTP_ACCESS_CONTROL_REQUEST_METHOD='POST',
+                                       HTTP_ACCESS_CONTROL_REQUEST_HEADERS='authorization,content-type')
+        self.assertEqual(response.status_code, 200)
+        self.assertIn('authorization', response.headers['Access-Control-Allow-Headers'])
+
+    def test_author_emails_are_hidden_from_the_public_but_not_from_staff(self):
+        author = Author.objects.create(first_name='Ada', last_name='L', email='ada@example.com')
+        public = self.client.get(reverse('authors-detail', args=[author.pk])).json()
+        self.assertNotIn('email', public)
+        self.assertEqual(public['first_name'], 'Ada')
+        from rest_framework_simplejwt.tokens import RefreshToken
+        staff = get_user_model().objects.create_user('boss', 'boss@example.com', 'pw-12345-xyz', is_staff=True)
+        token = RefreshToken.for_user(staff).access_token
+        seen = self.client.get(reverse('authors-detail', args=[author.pk]), HTTP_AUTHORIZATION=f'Bearer {token}').json()
+        self.assertEqual(seen['email'], 'ada@example.com')
+
+
+class CoverArtTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        author = Author.objects.create(first_name='Ada', last_name='Lovelace', email='ada@example.com')
+        cls.article = Article.objects.create(title='A story without a photo', body='x', author=author, is_published=True)
+
+    def test_cover_is_a_cacheable_svg_that_is_stable_per_article(self):
+        url = reverse('article_cover', args=[self.article.pk])
+        first, second = self.client.get(url), self.client.get(url)
+        self.assertEqual(first['Content-Type'], 'image/svg+xml')
+        self.assertIn('max-age', first['Cache-Control'])
+        self.assertTrue(first.content.startswith(b'<svg'))
+        self.assertEqual(first.content, second.content)
+        self.assertEqual(self.client.get(reverse('article_cover', args=[9999])).status_code, 404)
+
+    def test_different_titles_get_different_art(self):
+        from blogs.covers import cover_svg
+        self.assertNotEqual(cover_svg('1:One title'), cover_svg('2:A completely different one'))
+        self.assertTrue(all('<svg' in cover_svg(f'{i}:t{i}') for i in range(40)))   # every composition renders
+
+    def test_pages_and_api_always_have_a_picture(self):
+        cover = reverse('article_cover', args=[self.article.pk])
+        self.assertContains(self.client.get(reverse('home')), cover)
+        self.assertContains(self.client.get(reverse('article_detail', args=[self.article.pk])), cover)
+        item = self.client.get('/v1/blogs/').json()['results'][0]
+        self.assertIsNone(item['image_url'])
+        self.assertTrue(item['cover_url'].startswith('http') and item['cover_url'].endswith(cover))

@@ -16,6 +16,27 @@ from .models import Profile, Role
 User = get_user_model()
 
 
+# (icon path, title, text) for the brand panel on the split sign-in / sign-up pages.
+PANEL_FEATURES = [
+    ('M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5v-15ZM4 20.5A2.5 2.5 0 0 0 6.5 23H20v-5', 'Unhurried reading',
+     'Long-form pieces from East Africa\u2019s developers and storytellers.'),
+    ('M4 20l4-1 11-11a2.1 2.1 0 0 0-3-3L5 16l-1 4Z', 'Publish from your browser',
+     'Draft, revise and publish with a clean, distraction-free editor.'),
+    ('M7 2.5h10a2.5 2.5 0 0 1 2.5 2.5v14A2.5 2.5 0 0 1 17 21.5H7A2.5 2.5 0 0 1 4.5 19V5A2.5 2.5 0 0 1 7 2.5ZM11 18.5h2', 'Back writers with M-Pesa',
+     'Send a contribution straight from your phone in seconds.'),
+]
+
+
+def panel_context():
+    """Brand-panel data: the feature list and real numbers from the database."""
+    from blogs.models import Article, Author
+    return {
+        'panel_features': PANEL_FEATURES,
+        'story_count': Article.objects.filter(is_published=True).count(),
+        'writer_count': Author.objects.count(),
+    }
+
+
 def register(request):
     """Create an account and log the new user straight in."""
     if request.user.is_authenticated:
@@ -30,7 +51,7 @@ def register(request):
             return redirect('home')
     else:
         form = RegisterForm()
-    return render(request, 'registration/register.html', {'form': form})
+    return render(request, 'registration/register.html', {'form': form, **panel_context()})
 
 
 @login_required
@@ -63,6 +84,9 @@ class LoginView(auth_views.LoginView):
 
     authentication_form = LoginForm
 
+    def get_context_data(self, **kwargs):
+        return super().get_context_data(**kwargs, **panel_context())
+
     def form_valid(self, form):
         user = form.get_user()
         profile_obj = Profile.objects.filter(user=user).first()
@@ -73,7 +97,10 @@ class LoginView(auth_views.LoginView):
             self.request.session[SESSION_PENDING_NEXT] = self.get_success_url()
             self.request.session[SESSION_PENDING_TRIES] = 0
             return redirect('two_factor_verify')
-        return super().form_valid(form)
+        response = super().form_valid(form)
+        if not self.request.POST.get('remember_me'):
+            self.request.session.set_expiry(0)      # "Keep me signed in" unticked: the session ends with the browser
+        return response
 
 
 def two_factor_verify(request):

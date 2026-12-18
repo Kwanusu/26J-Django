@@ -44,6 +44,12 @@ class Article(models.Model):
                                     fetch_format="auto", quality="auto") if self._has_image() else None
 
     @property
+    def cover_url(self):
+        """The uploaded photo, or generated cover art, so every story has a picture."""
+        from django.urls import reverse
+        return self.image_url or reverse('article_cover', args=[self.pk])
+
+    @property
     def thumb_url(self):
         return self.image.build_url(width=96, height=64, crop="fill", gravity="auto",
                                     fetch_format="auto", quality="auto") if self._has_image() else None

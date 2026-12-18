@@ -1,0 +1,23 @@
+{% comment %}One field for the split auth pages. Pass field=..., icon=user|mail|lock, optionally forgot=True or show_help=True.{% endcomment %}
+<div>
+    <div class="mb-1 flex items-baseline justify-between gap-4">
+        <label for="{{ field.id_for_label }}" class="text-[0.8125rem] font-medium">{{ field.label }}</label>
+        {% if forgot %}<a href="{% url 'password_reset' %}" class="text-[0.8125rem] font-medium text-accent underline underline-offset-4 hover:text-accent-hover">Forgot password?</a>{% endif %}
+    </div>
+    <div class="sf relative {% if icon == 'lock' %}pw{% endif %} {% if field.errors %}invalid{% endif %}">
+        <svg class="pointer-events-none absolute left-3 top-1/2 z-10 h-4 w-4 -translate-y-1/2 text-faint" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            {% if icon == 'mail' %}<rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="m4 7 8 6 8-6"/>
+            {% elif icon == 'lock' %}<rect x="4.5" y="10.5" width="15" height="10" rx="2.5"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/>
+            {% else %}<circle cx="12" cy="8" r="3.6"/><path d="M5 20c.8-3.6 3.6-5.4 7-5.4s6.2 1.8 7 5.4"/>{% endif %}
+        </svg>
+        {{ field }}
+        {% if icon == 'lock' %}
+        <button type="button" data-toggle-password="{{ field.id_for_label }}" aria-label="Show password" aria-pressed="false"
+                class="absolute right-1.5 top-1/2 z-10 grid h-8 w-8 -translate-y-1/2 place-items-center rounded-lg text-faint hover:text-ink">
+            <svg class="h-[1.1rem] w-[1.1rem]" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z"/><circle cx="12" cy="12" r="2.8"/></svg>
+        </button>
+        {% endif %}
+    </div>
+    {% for error in field.errors %}<p class="mt-0.5 text-[0.78rem] font-medium text-danger" role="alert">{{ error }}</p>{% endfor %}
+    {% if field.help_text and show_help %}<div class="mt-0.5 text-[0.75rem] text-faint">{{ field.help_text|safe }}</div>{% endif %}
+</div>

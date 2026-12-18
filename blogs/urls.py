@@ -35,6 +35,7 @@ urlpatterns = [
     path('counter/', views.counter, name='counter'),
     path('subscribe/', views.subscribe, name='subscribe'),
     path('blogs/add/', views.add_blog, name='add_blog'),
+    path('covers/<int:pk>.svg', views.article_cover, name='article_cover'),
     path('blogs/<int:pk>/', views.article_detail, name='article_detail'),
     path('blogs/<int:pk>/comments/', views.add_comment, name='add_comment'),
     path('comments/<int:pk>/delete/', views.delete_comment, name='delete_comment'),

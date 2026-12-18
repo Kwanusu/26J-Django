@@ -1,10 +1,37 @@
-{% extends 'registration/auth_base.html' %}
+{% extends 'registration/split_base.html' %}
 
 {% block title %}Create an account{% endblock %}
-{% block auth_heading %}Create an account{% endblock %}
+{% block heading %}Create your account{% endblock %}
+{% block subheading %}It takes a minute, and it is free.{% endblock %}
 
-{% block auth_content %}
-{% include 'accounts/includes/form.html' with submit_label='Register' %}
+{% block card %}
+<form method="post" class="grid gap-3.5" novalidate>
+    {% csrf_token %}
+    {% if form.non_field_errors %}
+    <div class="rounded-lg border-l-[3px] border-danger bg-sunk px-4 py-3 text-sm text-danger" role="alert">
+        {% for error in form.non_field_errors %}<p>{{ error }}</p>{% endfor %}
+    </div>
+    {% endif %}
+    {% include 'accounts/includes/split_field.html' with field=form.username icon='user' %}
+    {% include 'accounts/includes/split_field.html' with field=form.email icon='mail' %}
+    <div class="grid gap-3.5 sm:grid-cols-2">
+        {% include 'accounts/includes/split_field.html' with field=form.password1 icon='lock' %}
+        {% include 'accounts/includes/split_field.html' with field=form.password2 icon='lock' %}
+    </div>
+    <p class="-mt-1.5 text-[0.75rem] text-faint">At least 8 characters; not too common or all numbers.</p>
+    <button type="submit" class="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-accent px-6 py-2.5 font-medium text-on-accent shadow-sm transition hover:bg-accent-hover">
+        Create account
+        <svg class="h-[1.1rem] w-[1.1rem]" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-5-5 5 5-5 5"/></svg>
+    </button>
+    <div class="flex items-center gap-4 text-xs text-faint before:h-px before:flex-1 before:bg-rule after:h-px after:flex-1 after:bg-rule -my-1">or</div>
+    <a href="{% url 'google_login' %}"
+       class="block w-full rounded-lg border border-rule bg-white px-4 py-2 text-center text-sm font-medium text-slate-700 shadow-sm hover:bg-slate-50">
+        Continue with Google
+    </a>
+</form>
 {% endblock %}
 
-{% block auth_footer %}Already registered? <a href="{% url 'login' %}" class="text-indigo-600">Log in</a>{% endblock %}
+{% block footer %}Already registered? <a href="{% url 'login' %}" class="font-medium text-accent underline underline-offset-4 hover:text-accent-hover">Log in</a>{% endblock %}
+{% block card_width %}max-w-[31rem]{% endblock %}
+{% block pitch_title %}Join a publication that respects its readers.{% endblock %}
+{% block pitch_text %}Create a free account to follow writers, publish your own work and support independent writing.{% endblock %}

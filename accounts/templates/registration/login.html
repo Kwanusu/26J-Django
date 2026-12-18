@@ -1,18 +1,36 @@
-{% extends 'registration/auth_base.html' %}
+{% extends 'registration/split_base.html' %}
 
 {% block title %}Log in{% endblock %}
-{% block auth_heading %}Log in{% endblock %}
+{% block heading %}Welcome back{% endblock %}
+{% block subheading %}Sign in to write, edit and support our writers.{% endblock %}
 
-{% block auth_content %}
-{% include 'accounts/includes/form.html' with submit_label='Log in' show_forgot_link=True %}
-
-<div class="my-5 flex items-center gap-3 text-xs uppercase tracking-wide text-slate-400">
-    <span class="h-px flex-1 bg-slate-200"></span>or<span class="h-px flex-1 bg-slate-200"></span>
-</div>
-<a href="{% url 'google_login' %}{% if next %}?next={{ next|urlencode }}{% endif %}"
-   class="block w-full rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-center text-sm font-semibold text-slate-700 shadow-sm hover:bg-slate-50">
-    Continue with Google
-</a>
+{% block card %}
+<form method="post" class="grid gap-3.5" novalidate>
+    {% csrf_token %}
+    {% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
+    {% if form.non_field_errors %}
+    <div class="rounded-lg border-l-[3px] border-danger bg-sunk px-4 py-3 text-sm text-danger" role="alert">
+        {% for error in form.non_field_errors %}<p>{{ error }}</p>{% endfor %}
+    </div>
+    {% endif %}
+    {% include 'accounts/includes/split_field.html' with field=form.username icon='user' %}
+    {% include 'accounts/includes/split_field.html' with field=form.password icon='lock' forgot=True %}
+    <label class="flex items-center gap-2 text-[0.8125rem]">
+        <input type="checkbox" name="remember_me" value="on" checked class="h-[1.05rem] w-[1.05rem]" style="accent-color: var(--accent)">
+        Keep me signed in on this device
+    </label>
+    <button type="submit" class="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-accent px-6 py-2.5 font-medium text-on-accent shadow-sm transition hover:bg-accent-hover">
+        Log in
+        <svg class="h-[1.1rem] w-[1.1rem]" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-5-5 5 5-5 5"/></svg>
+    </button>
+    <div class="flex items-center gap-4 text-xs text-faint before:h-px before:flex-1 before:bg-rule after:h-px after:flex-1 after:bg-rule -my-1">or</div>
+    <a href="{% url 'google_login' %}{% if next %}?next={{ next|urlencode }}{% endif %}"
+       class="block w-full rounded-lg border border-rule bg-white px-4 py-2 text-center text-sm font-medium text-slate-700 shadow-sm hover:bg-slate-50">
+        Continue with Google
+    </a>
+</form>
 {% endblock %}
 
-{% block auth_footer %}<a href="{% url 'password_reset' %}" class="text-indigo-600">Forgot your password?</a> &middot; <a href="{% url 'register' %}" class="text-indigo-600">Create an account</a>{% endblock %}
+{% block footer %}New here? <a href="{% url 'register' %}" class="font-medium text-accent underline underline-offset-4 hover:text-accent-hover">Create an account</a>{% endblock %}
+{% block pitch_title %}Good reading is one sign&#8209;in away.{% endblock %}
+{% block pitch_text %}Pick up where you left off, write something new, or support the people behind the stories.{% endblock %}

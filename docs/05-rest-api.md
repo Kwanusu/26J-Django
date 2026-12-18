@@ -1117,3 +1117,15 @@ The route would be `POST /v1/blogs/7/like/`.
 Continue with [06-authentication.md](06-authentication.md): how the website
 itself logs people in, registers them and resets passwords, and how that
 differs from the token approach you just used.
+
+## Calling the API from a browser app
+
+A page served from another origin (for example a React app on port 5173) needs CORS headers, provided by
+`django-cors-headers` and the `FRONTEND_URL` setting. See [13-react-frontend.md](13-react-frontend.md).
+Two related notes: `POST /api/token/` answers `403` for accounts with two-factor enabled (they must sign
+in through the website), and `GET /v1/authors/` shows emails only to staff and editors.
+
+The staff-only admin API (`/api/console/...`, admin role required) and `GET /api/me/`
+are covered in [13-react-frontend.md](13-react-frontend.md#9-the-admin-dashboard).
+The sign-up endpoint `POST /api/auth/register/` (username, email, password; returns JWTs; rate-limited)
+is described in [13-react-frontend.md](13-react-frontend.md#8b-sign-in-and-sign-up-pages).
