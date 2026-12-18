@@ -25,7 +25,7 @@ order of the git history (`git log --oneline --reverse`).
 | 2 | [Models, migrations and the admin](02-models-migrations-and-admin.md) | 2, 9, 10 | design tables, query with the ORM, write management commands |
 | 3 | [URLs, views and templates](03-urls-views-and-templates.md) | 3, 4, 22, 23 | route requests, write views, build pages from templates |
 | 4 | [Forms](04-forms.md) | 5 | validate user input safely with `Form` and `ModelForm` |
-| 5 | [REST API](05-rest-api.md) | 6, 7, 8 | build a JSON API with DRF, JWT login and Swagger docs |
+| 5 | [REST API](05-rest-api.md) | 6, 7, 8 | build a JSON API with DRF, JWT login, Swagger and ReDoc docs |
 | 6 | [Authentication](06-authentication.md) | 11, 12, 13 | log users in/out, reset passwords, extend the user with a profile |
 | 7 | [Social login and two-factor](07-social-login-and-two-factor.md) | 14, 15 | add "Continue with Google" and authenticator-app codes |
 | 8 | [Role-based access control](rbac.md) | 16 | decide who may do what, in views, URLs, templates and the API |

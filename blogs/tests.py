@@ -301,3 +301,24 @@ class NotFoundPageTests(TestCase):
         response = self.client.get(reverse("article_detail", args=[12345]))
         self.assertContains(response, "We can't find that page", status_code=404)
         self.assertContains(response, reverse("dashboard"), status_code=404)
+
+
+class ApiDocsTests(TestCase):
+    """One OpenAPI schema (drf-spectacular), readable as Swagger UI or ReDoc."""
+
+    def test_schema_swagger_and_redoc_are_served(self):
+        self.assertEqual(self.client.get(reverse('schema')).status_code, 200)
+        self.assertContains(self.client.get(reverse('swagger-ui')), 'swagger-ui')
+        self.assertContains(self.client.get(reverse('redoc')), 'redoc')
+
+    def test_urls_and_names_are_unique(self):
+        self.assertEqual(reverse('swagger-ui'), '/api/docs/')
+        self.assertEqual(reverse('redoc'), '/api/redoc/')
+        self.assertEqual(reverse('schema'), '/api/schema/')
+        for old in ('/swagger/', '/redoc/', '/swagger.json', '/api/schema/swagger-ui/'):
+            self.assertEqual(self.client.get(old).status_code, 404, old)
+
+    def test_schema_describes_the_blog_endpoints(self):
+        schema = self.client.get(reverse('schema'), {'format': 'json'}).json()
+        self.assertIn('/v1/blogs/', schema['paths'])
+        self.assertIn('/api/logout/', schema['paths'])   # plain APIViews need extend_schema to appear

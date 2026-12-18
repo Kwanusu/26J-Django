@@ -53,7 +53,7 @@ whitenoise==6.12.0
 | `psycopg2-binary` | Lets Django talk to PostgreSQL |
 | `dj-database-url` | Turns a `DATABASE_URL` string into a Django `DATABASES` dict |
 | `whitenoise` | Serves static files (CSS/JS) in production |
-| `djangorestframework`, `drf-spectacular` | REST API and Swagger docs (see [05](05-rest-api.md)) |
+| `djangorestframework`, `drf-spectacular` | REST API and its Swagger / ReDoc docs (see [05](05-rest-api.md)) |
 | `django-allauth`, `pyotp`, `qrcode` | Google login and two-factor auth (see [07](07-social-login-and-two-factor.md)) |
 | `cloudinary` | Image uploads (see [10](10-engagement-comments-and-uploads.md)) |
 | `requests` | Calls the M-Pesa API (see [integrations](integrations.md)) |

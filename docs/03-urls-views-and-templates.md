@@ -127,7 +127,7 @@ Inside the navbar, `request.resolver_match.url_name` tells you which route is ac
 path('api/logout/', LogoutView.as_view(), name='api_logout'),
 ```
 
-The second Swagger route had the same kind of overlap risk, so the two Swagger pages are now `name='swagger-ui'` and `name="api-docs"`. Rule of thumb: when you add a route, search the project for its name first (`grep -rn "name='logout'"`), and prefix names from a different area (`api_`) to keep them apart. (Apps can also declare `app_name = '...'` in their `urls.py` and be reversed as `'app_name:route'`, which avoids clashes entirely.)
+The API docs had the same kind of overlap, in a different shape: two Swagger routes (and later a second library's Swagger and ReDoc routes) all served the same thing. They are now one route per viewer, `name='swagger-ui'` at `/api/docs/` and `name='redoc'` at `/api/redoc/`, both reading the one `schema` route. Rule of thumb: when you add a route, search the project for its name first (`grep -rn "name='logout'"`), and prefix names from a different area (`api_`) to keep them apart. (Apps can also declare `app_name = '...'` in their `urls.py` and be reversed as `'app_name:route'`, which avoids clashes entirely.)
 
 ---
 

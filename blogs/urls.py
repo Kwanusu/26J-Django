@@ -3,7 +3,7 @@ from . import views
 # from .views import BlogListCreateAPIView, BlogDetailAPIView, AuthorListAPIView
 from .views import BlogViewSet, AuthorViewSet, LogoutView
 from rest_framework.routers import DefaultRouter
-from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView
+from drf_spectacular.views import SpectacularAPIView, SpectacularRedocView, SpectacularSwaggerView
 
 
 router = DefaultRouter()
@@ -27,9 +27,10 @@ urlpatterns = [
     path('dashboard/', views.dashboard, name='dashboard'),
     path('blogs/<int:pk>/edit/', views.edit_blog, name='edit_blog'),
     path('blogs/<int:pk>/delete/', views.delete_blog, name='delete_blog'),
-    path("api/schema/", SpectacularAPIView.as_view(), name="schema"),
-    path('api/schema/swagger-ui/', SpectacularSwaggerView.as_view(url_name='schema'), name='swagger-ui'),
-    path("api/docs/", SpectacularSwaggerView.as_view(url_name="schema"), name="api-docs"),
+    # API documentation (drf-spectacular): one OpenAPI schema, two ways to read it.
+    path('api/schema/', SpectacularAPIView.as_view(), name='schema'),                                # raw OpenAPI (YAML/JSON)
+    path('api/docs/', SpectacularSwaggerView.as_view(url_name='schema'), name='swagger-ui'),         # Swagger UI: try requests
+    path('api/redoc/', SpectacularRedocView.as_view(url_name='schema'), name='redoc'),               # ReDoc: clean reference
     # path('blogs/', BlogListCreateAPIView.as_view(), name='blog-list-create'),
     # path('blogs/<int:pk>/', BlogDetailAPIView.as_view(), name='blog-detail'),
     # path('authors/', AuthorListAPIView.as_view(), name='author-list'),

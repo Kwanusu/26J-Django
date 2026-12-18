@@ -24,7 +24,7 @@ from rest_framework import viewsets, permissions
 from rest_framework.views import APIView 
 from rest_framework.response import Response
 from .serializers import AuthorSerializer, ArticleSerializer
-from drf_spectacular.utils import extend_schema, extend_schema_view, OpenApiParameter
+from drf_spectacular.utils import extend_schema, extend_schema_view, OpenApiParameter, OpenApiResponse
 from rest_framework import status, exceptions
 from django.db import IntegrityError
 from rest_framework.pagination import PageNumberPagination
@@ -580,6 +580,13 @@ class LogoutSerializer(serializers.Serializer):
 class LogoutView(APIView):
     permission_classes = [AllowAny]
 
+    @extend_schema(
+        tags=["Auth"],
+        summary="Log out (blacklist a refresh token)",
+        description="Send the refresh token to invalidate it. The access token simply expires (15 minutes).",
+        request=LogoutSerializer,
+        responses={205: None, 400: OpenApiResponse(description="Invalid or expired refresh token.")},
+    )
     def post(self, request):
         serializer = LogoutSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
