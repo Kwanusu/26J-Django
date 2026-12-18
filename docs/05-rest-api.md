@@ -14,7 +14,7 @@ login and interactive documentation.
   and how they connect to the roles in [rbac.md](rbac.md).
 - JWT authentication with `djangorestframework-simplejwt`: access and refresh
   tokens, rotation, blacklisting, the logout endpoint.
-- Auto-generated docs with `drf-spectacular`: Swagger UI at `/api/docs/` and ReDoc at `/api/redoc/`.
+- Auto-generated docs: Swagger UI at `/api/docs/` (drf-spectacular) and ReDoc at `/api/redoc/` (drf-yasg).
 - How to call the API with `curl` and with Swagger's **Authorize** button.
 - The error format of the API, and the `/v1/` versioning prefix.
 - How like, rating and comment counts reach the API (`blogs/engagement.py`).
@@ -809,9 +809,11 @@ messages.
 
 Documentation that is written by hand goes stale. **drf-spectacular** reads your
 serializers, viewsets and permissions and generates an **OpenAPI** schema, a
-machine-readable description of every endpoint. Two viewers turn that one
-schema into a page: **Swagger UI** (interactive, you can send requests) and
-**ReDoc** (a clean three-column reference to read and share).
+machine-readable description of every endpoint. **Swagger UI** turns the schema
+into an interactive page where you can send requests, and **ReDoc** into a clean
+three-column reference to read and share. In this project Swagger UI and the raw
+schema come from drf-spectacular, and ReDoc comes from **drf-yasg** (see the
+note after the URL table for why).
 
 Settings (`config/settings.py`):
 
@@ -841,32 +843,50 @@ SPECTACULAR_SETTINGS = {
 URLs (`blogs/urls.py`):
 
 ```python
-    # API documentation (drf-spectacular): one OpenAPI schema, two ways to read it.
-    path('api/schema/', SpectacularAPIView.as_view(), name='schema'),                                # raw OpenAPI (YAML/JSON)
-    path('api/docs/', SpectacularSwaggerView.as_view(url_name='schema'), name='swagger-ui'),         # Swagger UI: try requests
-    path('api/redoc/', SpectacularRedocView.as_view(url_name='schema'), name='redoc'),               # ReDoc: clean reference
+    # API documentation
+    path('api/schema/', SpectacularAPIView.as_view(), name='schema'),                          # raw OpenAPI (drf-spectacular)
+    path('api/docs/', SpectacularSwaggerView.as_view(url_name='schema'), name='swagger-ui'),   # Swagger UI (drf-spectacular)
+    path('api/redoc/', redoc_schema_view.with_ui('redoc', cache_timeout=0), name='redoc'),     # ReDoc (drf-yasg)
 ```
 
-Both viewers receive `url_name='schema'`: they do not know anything about your
-API themselves, they just download the schema from that route and draw it. That
-is why there is exactly **one** schema route and one route per viewer. URL names
-must be unique, because `{% url %}` and `reverse()` look a name up project-wide;
-see [guide 03](03-urls-views-and-templates.md), section 2.4.
+with the drf-yasg view defined above `urlpatterns`:
+
+```python
+redoc_schema_view = get_schema_view(
+    openapi.Info(
+        title='Blog API',
+        default_version='v1',
+        description='REST API for Articles and Authors with Role-Based Access Control',
+    ),
+    public=True,
+    permission_classes=(permissions.AllowAny,),
+)
+```
+
+`drf_yasg` is also listed in `INSTALLED_APPS` (it ships the ReDoc JavaScript and
+templates as static files). Each route has its own unique name; URL names must be
+unique, because `{% url %}` and `reverse()` look a name up project-wide; see
+[guide 03](03-urls-views-and-templates.md), section 2.4.
 
 | URL | Name | What it serves | Best for |
 |---|---|---|---|
 | `/api/schema/` | `schema` | the raw OpenAPI schema (YAML; add `?format=json` for JSON) | tools: code generators, Postman import |
-| `/api/docs/` | `swagger-ui` | Swagger UI | developers testing the API (has **Authorize** and **Try it out**) |
-| `/api/redoc/` | `redoc` | ReDoc | reading and sharing: searchable, three-column, prints well |
+| `/api/docs/` | `swagger-ui` | Swagger UI (drf-spectacular) | developers testing the API (has **Authorize** and **Try it out**) |
+| `/api/redoc/` | `redoc` | ReDoc (drf-yasg); its own schema is at `/api/redoc/?format=openapi` | reading and sharing: searchable, three-column, prints well |
 
 The footer of every page links to both viewers.
 
-> **Keep one documentation stack.** A second library (for example `drf-yasg`,
-> which also offers Swagger and ReDoc) would generate its *own* schema from
-> different settings and decorators, so the two pages would disagree and every
-> `@extend_schema` annotation would only improve one of them. This project uses
-> drf-spectacular only; if you copy a tutorial that uses `drf_yasg`, translate it
-> instead of adding it.
+> **Why two libraries, and the trade-off.** drf-spectacular's ReDoc page loads the
+> ReDoc JavaScript from a CDN as `redoc@latest`. That tag jumped to a new major
+> version (ReDoc 3) and the page rendered blank, whereas drf-yasg bundles its own
+> pinned copy and works. So ReDoc is served by drf-yasg. The cost: drf-yasg builds
+> *its own* schema from the DRF views, so the `@extend_schema` text from
+> drf-spectacular (summaries, descriptions, tags) shows in Swagger UI but **not** in
+> ReDoc, and a new endpoint is documented twice if you want both pages to say
+> the same thing. Lesson: an unpinned CDN `@latest` can break a working page
+> overnight. If you would rather have a single stack, pin the viewer instead:
+> `SPECTACULAR_SETTINGS["REDOC_DIST"] = "https://cdn.jsdelivr.net/npm/redoc@2"`
+> and serve ReDoc with `SpectacularRedocView`.
 
 The human-readable text in the docs comes from decorators in `blogs/views.py`:
 
@@ -891,7 +911,7 @@ and `page_size` to the query form.
 #### Documenting a view that is not a serializer view
 
 `LogoutView` is a plain `APIView`, so drf-spectacular cannot guess what it accepts
-and would leave it out of **both** viewers (the log showed *"unable to guess
+and would leave it out of the schema (the log showed *"unable to guess
 serializer"*). Tell it explicitly with `extend_schema` on the method
 (`blogs/views.py`):
 
@@ -1005,7 +1025,7 @@ The route would be `POST /v1/blogs/7/like/`.
    (see [rbac.md](rbac.md)). For each, try `POST /v1/blogs/`, then `PATCH` an
    article by someone else. Fill in the decision table from section 5 yourself
    and compare.
-5. **Use Swagger and ReDoc.** Follow section 9 end to end, including the Authorize button. Then open `/api/redoc/` and find the same `POST /v1/blogs/` endpoint: what does ReDoc show that Swagger hides, and the other way round?
+5. **Use Swagger and ReDoc.** Follow section 9 end to end, including the Authorize button. Then open `/api/redoc/` and find the same `POST /v1/blogs/` endpoint: what does ReDoc show that Swagger hides, and the other way round? (Hint: compare the descriptions; they come from two different generators.)
 6. **Provoke each error code** from section 8 on purpose (expired token: wait or
    change `ACCESS_TOKEN_LIFETIME` to seconds temporarily).
 
@@ -1072,7 +1092,7 @@ The route would be `POST /v1/blogs/7/like/`.
 - **Permissions** are layered: `has_permission` (the endpoint) and `has_object_permission` (the row). The API reads Django groups, mirrored from `Profile.role`.
 - **JWT**: short access token for requests, long refresh token to renew, rotation to limit reuse, blacklist to revoke (this needs `rest_framework_simplejwt.token_blacklist` in `INSTALLED_APPS` plus `migrate`, which the project now has).
 - `get_queryset()` shapes what each caller can see (drafts are private); `perform_create` stamps the author server-side.
-- **Swagger UI** (`/api/docs/`) and **ReDoc** (`/api/redoc/`) are generated from the same schema (`/api/schema/`), so they never lie about what the code does. Keep one docs library, not two.
+- **Swagger UI** (`/api/docs/`, drf-spectacular) and **ReDoc** (`/api/redoc/`, drf-yasg) are generated from the code, so they never lie about what it does. Two generators means two schemas to keep in step; never leave a CDN dependency on `@latest`.
 - Endpoints live at `/v1/blogs/` and `/v1/authors/`; the version prefix lets you evolve safely.
 
 ## Next

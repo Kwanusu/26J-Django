@@ -16,7 +16,7 @@ same order.
 | 4 | Views and URL routing (home, about, contact, calorie counter) | `blogs/views.py`, `blogs/urls.py` |
 | 5 | Forms: `ModelForm`, validation, newsletter subscription | `blogs/forms.py`, `add_blog.html`, `subscribe.html` |
 | 6 | REST API with Django REST Framework: serializers, viewsets, routers, pagination | `blogs/serializers.py`, `BlogViewSet`, `AuthorViewSet` |
-| 7 | API docs with drf-spectacular (Swagger UI and ReDoc) | `/api/docs/`, `/api/redoc/`, `SPECTACULAR_SETTINGS` |
+| 7 | API docs: Swagger UI (drf-spectacular) and ReDoc (drf-yasg) | `/api/docs/`, `/api/redoc/`, `SPECTACULAR_SETTINGS` |
 | 8 | API permissions (groups, staff-or-read-only) | `ArticlePermission`, `Author.user` (migration 0003) |
 | 9 | PostgreSQL configuration and SQL fundamentals | `config/settings.py`, `blogs/sql.py` |
 | 10 | Custom management commands (seeding data) | `blogs/management/commands/seed_blogs.py` |

@@ -304,12 +304,18 @@ class NotFoundPageTests(TestCase):
 
 
 class ApiDocsTests(TestCase):
-    """One OpenAPI schema (drf-spectacular), readable as Swagger UI or ReDoc."""
+    """Swagger UI + raw schema (drf-spectacular) and ReDoc (drf-yasg)."""
 
     def test_schema_swagger_and_redoc_are_served(self):
         self.assertEqual(self.client.get(reverse('schema')).status_code, 200)
         self.assertContains(self.client.get(reverse('swagger-ui')), 'swagger-ui')
         self.assertContains(self.client.get(reverse('redoc')), 'redoc')
+
+    def test_redoc_has_a_schema_to_draw(self):
+        # An empty/blank ReDoc page means this JSON is missing or broken.
+        schema = self.client.get(reverse('redoc'), {'format': 'openapi'}).json()
+        self.assertIn('/v1/blogs/', schema['paths'])
+        self.assertIn('/api/logout/', schema['paths'])
 
     def test_urls_and_names_are_unique(self):
         self.assertEqual(reverse('swagger-ui'), '/api/docs/')

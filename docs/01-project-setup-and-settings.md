@@ -35,8 +35,10 @@ cryptography==51.0.1
 dj-database-url==3.1.2
 django-allauth==65.23.1
 Django==6.1.3
+djangorestframework-simplejwt==5.5.1
 djangorestframework==3.18.3
 drf-spectacular==0.30.0
+drf-yasg==1.21.18
 psycopg2-binary==2.9.13
 PyJWT==2.15.1
 pyotp==2.12.5
@@ -53,7 +55,7 @@ whitenoise==6.12.0
 | `psycopg2-binary` | Lets Django talk to PostgreSQL |
 | `dj-database-url` | Turns a `DATABASE_URL` string into a Django `DATABASES` dict |
 | `whitenoise` | Serves static files (CSS/JS) in production |
-| `djangorestframework`, `drf-spectacular` | REST API and its Swagger / ReDoc docs (see [05](05-rest-api.md)) |
+| `djangorestframework`, `drf-spectacular`, `drf-yasg` | REST API; Swagger UI (spectacular) and ReDoc (yasg) docs (see [05](05-rest-api.md)) |
 | `django-allauth`, `pyotp`, `qrcode` | Google login and two-factor auth (see [07](07-social-login-and-two-factor.md)) |
 | `cloudinary` | Image uploads (see [10](10-engagement-comments-and-uploads.md)) |
 | `requests` | Calls the M-Pesa API (see [integrations](integrations.md)) |
@@ -208,6 +210,7 @@ INSTALLED_APPS = [
     'rest_framework_simplejwt',
     'rest_framework_simplejwt.token_blacklist',   # makes RefreshToken.blacklist() (API logout) work
     'drf_spectacular',
+    'drf_yasg',            # ReDoc page (see blogs/urls.py)
     'blogs',
     'accounts',
     'console',

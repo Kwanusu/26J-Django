@@ -66,6 +66,7 @@ INSTALLED_APPS = [
     'rest_framework_simplejwt',
     'rest_framework_simplejwt.token_blacklist',   # makes RefreshToken.blacklist() (API logout) work
     'drf_spectacular',
+    'drf_yasg',            # ReDoc page (see blogs/urls.py)
     'blogs',
     'accounts',
     'console',
