@@ -352,6 +352,16 @@ ALLOWED_HOSTS = list(dict.fromkeys(ALLOWED_HOSTS))   # drop duplicates, keep ord
 FRONTEND_URL = config('FRONTEND_URL', default='http://localhost:5173')
 CORS_ALLOWED_ORIGINS = [origin.strip().rstrip('/') for origin in FRONTEND_URL.split(',') if origin.strip()]
 
+# Production over HTTPS (Render, etc.): the platform ends TLS at its proxy and forwards plain
+# HTTP to gunicorn, so Django must be told the original request was HTTPS. Only active when
+# DEBUG is off AND SITE_URL starts with https://, so local development is untouched.
+if not DEBUG and SITE_USES_HTTPS:
+    SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
+    SESSION_COOKIE_SECURE = True
+    CSRF_COOKIE_SECURE = True
+    CSRF_TRUSTED_ORIGINS = [SITE_URL]
+    SECURE_HSTS_SECONDS = config('SECURE_HSTS_SECONDS', default=3600, cast=int)   # raise once sure
+
 # Believe the X-Forwarded-For header (audit-log IPs) only when a trusted proxy sets it.
 TRUST_X_FORWARDED_FOR = config('TRUST_X_FORWARDED_FOR', default=False, cast=bool)
 

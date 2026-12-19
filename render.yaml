@@ -1,0 +1,33 @@
+# Render Blueprint: describes the backend so Render can create it from the repo.
+# Secrets are NOT stored here (sync: false): you type them in the Render dashboard.
+services:
+  - type: web
+    name: sauti-api
+    runtime: python
+    plan: free
+    buildCommand: ./build.sh
+    startCommand: gunicorn config.wsgi:application --workers 2 --timeout 60
+    healthCheckPath: /api/docs/
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.13.5            # match a version Render supports (see docs/14)
+      - key: DEBUG
+        value: "False"
+      - key: SECRET_KEY
+        generateValue: true       # Render invents a long random key
+      - key: SITE_URL
+        sync: false               # https://<your-service>.onrender.com
+      - key: FRONTEND_URL
+        sync: false               # https://<your-app>.vercel.app
+      - key: DATABASE_URL
+        sync: false               # Supabase (or Render Postgres) connection string
+      - key: CLOUDINARY_URL
+        sync: false
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: GOOGLE_CLIENT_SECRET
+        sync: false
+      - key: EMAIL_HOST_USER
+        sync: false
+      - key: EMAIL_HOST_PASSWORD
+        sync: false

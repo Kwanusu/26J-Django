@@ -36,6 +36,7 @@ order of the git history (`git log --oneline --reverse`).
 | 13 | [Email, M-Pesa and Google Maps](integrations.md) | 24 | integrate third-party services the safe way |
 | 14 | [Deployment and security](12-deployment-and-security.md) | , | ship to production without leaking secrets |
 | 15 | [A React front end](13-react-frontend.md) | 25 | build a separate client for your API: CORS, JWT in JavaScript, a readable design |
+| 16 | [Deploy to Render and Vercel](14-deploy-render-and-vercel.md) | 26 | put the API and the React app online and connect them |
 
 ## The big picture
 

@@ -35,6 +35,7 @@ same order.
 | 23 | Comments on articles (post, owner/moderator delete, admin moderation page) and a custom 404 page | `Comment` model, `blogs/views.py::add_comment`, `blogs/templates/404.html` |
 | 24 | Integrations: email, M-Pesa STK Push, Google Maps | `docs/integrations.md`, `config/emailing.py`, `payments/` |
 | 25 | React front end consuming the API (CORS, JWT) | `docs/13-react-frontend.md`, `frontend/` |
+| 26 | Deploying: Django on Render, React on Vercel | `docs/14-deploy-render-and-vercel.md`, `render.yaml`, `build.sh`, `frontend/vercel.json` |
 
 ## Setup
 
