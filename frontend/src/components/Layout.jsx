@@ -39,7 +39,7 @@ function UserMenu({ username, canWrite, isAdmin, onLogout }) {
         <div role="menu" className="absolute right-0 mt-2 w-52 overflow-hidden rounded-xl border border-rule bg-card py-1 shadow-lg">
           {canWrite && <Link role="menuitem" className={item} to="/write">Write a story</Link>}
           {isAdmin && <Link role="menuitem" className={item} to="/admin">Admin dashboard</Link>}
-          <a role="menuitem" className={item} href={`${API_URL}/accounts/profile/`}>My profile</a>
+          <Link role="menuitem" className={item} to="/profile">My profile</Link>
           <button role="menuitem" className={`${item} border-t border-rule`} onClick={onLogout}>Sign out</button>
         </div>
       )}
@@ -99,6 +99,7 @@ function Navbar() {
             <li><NavLink to="/writers" className={mobileLink}>Writers</NavLink></li>
             <li><NavLink to="/support" className={mobileLink}>Support</NavLink></li>
             <li><NavLink to="/visit" className={mobileLink}>Visit</NavLink></li>
+            {isAuthenticated && <li><NavLink to="/profile" className={mobileLink}>My profile</NavLink></li>}
             {canWrite && <li><NavLink to="/write" className={mobileLink}>Write a story</NavLink></li>}
             {isAdmin && <li><NavLink to="/admin" className={mobileLink}>Admin dashboard</NavLink></li>}
             {isAuthenticated ? (

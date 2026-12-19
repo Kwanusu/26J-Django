@@ -10,6 +10,7 @@ import Register from './pages/Register'
 import Write from './pages/Write'
 import Support from './pages/Support'
 import Visit from './pages/Visit'
+import Profile from './pages/Profile'
 import NotFound from './pages/NotFound'
 import AdminLayout from './admin/AdminLayout'
 import Overview from './admin/Overview'
@@ -27,6 +28,7 @@ export default function App() {
         <Route path="articles/:id" element={<Article />} />
         <Route path="writers" element={<Writers />} />
         <Route path="visit" element={<Visit />} />
+        <Route path="profile" element={<RequireAuth><Profile /></RequireAuth>} />
         <Route path="write" element={<RequireAuth><Write /></RequireAuth>} />
         <Route path="write/:id" element={<RequireAuth><Write /></RequireAuth>} />
         <Route path="support" element={<RequireAuth><Support /></RequireAuth>} />

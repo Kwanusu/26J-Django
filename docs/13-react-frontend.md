@@ -309,3 +309,9 @@ The React app now mirrors the polish of the Django site:
 - The navbar (`components/Layout.jsx`) is sticky, has a user menu and a mobile menu, and the footer has four link columns, in the same arrangement as the Django `navbar.html`.
 - The home page lays out its own full-width sections; every other page sits in the standard column (`Layout` checks the route).
 
+## 11. "My profile" stays inside the React app
+
+The React app signs you in with JWTs, while the Django website signs you in with a session cookie. They are two separate logins, so a link from React to a Django page that needs a login (the old `/accounts/profile/`) sends you to Django's sign-in page, and signing in there returns you to Django, not to React.
+
+The fix is to keep React users in React: `/profile` (`pages/Profile.jsx`) reads and updates your details through `GET`/`PATCH /api/profile/`. As a rule, never link from the React app to a Django page that requires login.
+

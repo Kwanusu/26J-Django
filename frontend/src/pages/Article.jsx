@@ -3,14 +3,14 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import { api, fetchAll } from '../lib/api'
 import { useAuth } from '../lib/auth'
 import { useAsync, useTitle } from '../lib/hooks'
-import { authorName, excerpt, formatDate, paragraphs, readingMinutes } from '../lib/format'
+import { authorName, canModifyArticle, excerpt, formatDate, paragraphs, readingMinutes } from '../lib/format'
 import { API_URL } from '../lib/config'
 import Stars from '../components/Stars'
 import Notice from '../components/Notice'
 
 export default function Article() {
   const { id } = useParams()
-  const { isAuthenticated } = useAuth()
+  const { me } = useAuth()
   const navigate = useNavigate()
   const [actionError, setActionError] = useState('')
 
@@ -34,6 +34,7 @@ export default function Article() {
   }
 
   const { article, author } = data
+  const canModify = canModifyArticle(me, author)
   const remove = async () => {
     if (!window.confirm('Delete this article permanently?')) return
     try { await api.articles.remove(article.id); navigate('/') } catch (e) { setActionError(e.message) }
@@ -73,8 +74,8 @@ export default function Article() {
       <Notice className="mt-8">{actionError}</Notice>
       <div className="mt-8 flex flex-wrap gap-6 font-sans text-[0.8125rem]">
         <Link className="link" to="/support">Support {authorName(author)} and the writers &rarr;</Link>
-        {isAuthenticated && <Link className="link" to={`/write/${article.id}`}>Edit this piece</Link>}
-        {isAuthenticated && <button className="linkish text-danger" onClick={remove}>Delete</button>}
+        {canModify && <Link className="link" to={`/write/${article.id}`}>Edit this piece</Link>}
+        {canModify && <button className="linkish text-danger" onClick={remove}>Delete</button>}
         <Link className="link" to="/">All stories</Link>
       </div>
       <p className="field-hint mt-6">

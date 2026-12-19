@@ -168,7 +168,75 @@ class MeView(APIView):
         return Response({
             'id': user.id, 'username': user.username, 'first_name': user.first_name,
             'last_name': user.last_name, 'role': role, 'is_admin': role == Role.ADMIN,
+            'is_staff': user.is_staff,
         })
+
+
+class ProfileSerializer(serializers.Serializer):
+    """The signed-in user's own details. Role, username and 2FA status are shown but cannot be changed here."""
+
+    username = serializers.CharField(read_only=True)
+    role = serializers.CharField(read_only=True)
+    two_factor_enabled = serializers.BooleanField(read_only=True)
+    avatar_url = serializers.CharField(read_only=True, allow_null=True)
+    date_joined = serializers.DateTimeField(read_only=True)
+    first_name = serializers.CharField(max_length=150, required=False, allow_blank=True)
+    last_name = serializers.CharField(max_length=150, required=False, allow_blank=True)
+    email = serializers.EmailField(required=False)
+    bio = serializers.CharField(required=False, allow_blank=True, max_length=5000)
+    phone = serializers.CharField(required=False, allow_blank=True, max_length=20)
+
+    def validate_email(self, value):
+        value = value.strip().lower()
+        if User.objects.filter(email__iexact=value).exclude(pk=self.context['user'].pk).exists():
+            raise serializers.ValidationError('Another account already uses this email.')
+        return value
+
+
+def profile_payload(user):
+    profile, _ = Profile.objects.get_or_create(user=user)
+    role = 'admin' if user.is_superuser else profile.role
+    return {
+        'username': user.get_username(), 'first_name': user.first_name, 'last_name': user.last_name,
+        'email': user.email, 'bio': profile.bio, 'phone': profile.phone, 'role': role,
+        'two_factor_enabled': profile.two_factor_enabled, 'avatar_url': profile.avatar_url,
+        'date_joined': user.date_joined,
+    }
+
+
+class ProfileView(APIView):
+    """GET/PATCH /api/profile/: the signed-in user's own profile (the React app's "My profile" page)."""
+
+    @extend_schema(tags=['Auth'], summary='Your profile', responses=ProfileSerializer)
+    @swagger_auto_schema(tags=['Auth'], operation_summary='Your profile', responses={200: ProfileSerializer})
+    def get(self, request):
+        return Response(ProfileSerializer(profile_payload(request.user)).data)
+
+    @extend_schema(
+        tags=['Auth'], summary='Update your profile',
+        description='Send only the fields to change: `first_name`, `last_name`, `email`, `bio`, `phone`. '
+                    'Role, username and two-factor status cannot be changed here.',
+        request=ProfileSerializer, responses={200: ProfileSerializer, 400: OpenApiResponse(description='Validation errors, per field.')},
+    )
+    @swagger_auto_schema(tags=['Auth'], operation_summary='Update your profile',
+                         request_body=ProfileSerializer, responses={200: ProfileSerializer})
+    def patch(self, request):
+        serializer = ProfileSerializer(data=request.data, partial=True, context={'user': request.user})
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        user = request.user
+        profile, _ = Profile.objects.get_or_create(user=user)
+        user_fields = [f for f in ('first_name', 'last_name', 'email') if f in data]
+        for field in user_fields:
+            setattr(user, field, data[field])
+        profile_fields = [f for f in ('bio', 'phone') if f in data]
+        for field in profile_fields:
+            setattr(profile, field, data[field])
+        if user_fields:
+            user.save(update_fields=user_fields)
+        if profile_fields:
+            profile.save(update_fields=profile_fields)
+        return Response(ProfileSerializer(profile_payload(user)).data)
 
 
 class RegisterSerializer(serializers.Serializer):

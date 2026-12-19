@@ -52,7 +52,7 @@ class ConsoleApiTests(TestCase):
     def test_me_reports_the_role(self):
         self.assertTrue(self.client.get(reverse('api_me'), **self.as_user(self.admin)).json()['is_admin'])
         body = self.client.get(reverse('api_me'), **self.as_user(self.editor)).json()
-        self.assertEqual((body['role'], body['is_admin']), ('editor', False))
+        self.assertEqual((body['role'], body['is_admin'], body['is_staff']), ('editor', False, False))
         self.assertEqual(self.client.get(reverse('api_me')).status_code, 401)
 
     # --- stats ---

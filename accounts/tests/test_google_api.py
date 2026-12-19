@@ -3,6 +3,7 @@ from unittest import mock
 from django.contrib.auth import get_user_model
 from django.test import TestCase, override_settings
 from django.urls import reverse
+from rest_framework.test import APIClient
 
 User = get_user_model()
 CLIENT_ID = 'my-app.apps.googleusercontent.com'
@@ -154,3 +155,53 @@ class RegisterApiTests(TestCase):
     def test_is_documented(self):
         paths = self.client.get(reverse('schema'), {'format': 'json'}).json()['paths']
         self.assertIn('/api/auth/register/', paths)
+
+
+class ProfileApiTests(TestCase):
+    """GET/PATCH /api/profile/: the React app's "My profile" page."""
+
+    def setUp(self):
+        self.user = User.objects.create_user('pia', 'pia@example.com', 'x-long-passw0rd', first_name='Pia')
+        self.other = User.objects.create_user('omar', 'omar@example.com', 'x-long-passw0rd')
+        self.client = APIClient()
+        self.url = reverse('api_profile')
+
+    def test_requires_sign_in(self):
+        self.assertEqual(self.client.get(self.url).status_code, 401)
+        self.assertEqual(self.client.patch(self.url, {}, format='json').status_code, 401)
+
+    def test_returns_own_details(self):
+        self.client.force_authenticate(self.user)
+        body = self.client.get(self.url).json()
+        self.assertEqual((body['username'], body['first_name'], body['email'], body['role']), ('pia', 'Pia', 'pia@example.com', 'viewer'))
+
+    def test_updates_user_and_profile_fields(self):
+        self.client.force_authenticate(self.user)
+        response = self.client.patch(self.url, {'last_name': 'Lopez', 'bio': 'Writes about Django.', 'phone': '0712345678'}, format='json')
+        self.assertEqual(response.status_code, 200)
+        self.user.refresh_from_db()
+        self.assertEqual(self.user.last_name, 'Lopez')
+        self.assertEqual(self.user.profile.bio, 'Writes about Django.')
+        self.assertEqual(self.user.first_name, 'Pia')   # untouched fields stay
+
+    def test_role_and_username_cannot_be_changed_here(self):
+        self.client.force_authenticate(self.user)
+        self.client.patch(self.url, {'role': 'admin', 'username': 'root', 'two_factor_enabled': True}, format='json')
+        self.user.refresh_from_db()
+        self.assertEqual((self.user.username, self.user.profile.role, self.user.profile.two_factor_enabled), ('pia', 'viewer', False))
+
+    def test_email_must_be_valid_and_unique(self):
+        self.client.force_authenticate(self.user)
+        self.assertEqual(self.client.patch(self.url, {'email': 'not-an-email'}, format='json').status_code, 400)
+        clash = self.client.patch(self.url, {'email': 'OMAR@example.com'}, format='json')
+        self.assertEqual(clash.status_code, 400)
+        self.assertIn('email', clash.json())
+        ok = self.client.patch(self.url, {'email': 'Pia.New@Example.com'}, format='json')
+        self.assertEqual(ok.json()['email'], 'pia.new@example.com')
+
+    def test_keeping_your_own_email_is_fine(self):
+        self.client.force_authenticate(self.user)
+        self.assertEqual(self.client.patch(self.url, {'email': 'pia@example.com'}, format='json').status_code, 200)
+
+    def test_documented(self):
+        self.assertIn('/api/profile/', self.client.get(reverse('schema'), {'format': 'json'}).json()['paths'])

@@ -73,6 +73,80 @@ describe('pages', () => {
   })
 })
 
+describe('edit and delete buttons', () => {
+  const signIn = (me) => {
+    localStorage.setItem('devblogs.access', 'a'); localStorage.setItem('devblogs.refresh', 'r'); localStorage.setItem('devblogs.username', me.username)
+    const base = globalThis.fetch.getMockImplementation()
+    globalThis.fetch.mockImplementation(async (url, init) => {
+      const u = String(url)
+      if (u.endsWith('/api/me/')) return json(me)
+      if (u.includes('/v1/authors/')) return json({ count: 1, next: null, previous: null, results: [{ id: 1, first_name: 'Ada', last_name: 'Lovelace', user: 7 }] })
+      return base(url, init)
+    })
+  }
+  const buttons = async () => { await screen.findByRole('heading', { name: 'Story 1', level: 1 }); await waitFor(() => expect(globalThis.fetch).toHaveBeenCalledWith(expect.stringContaining('/api/me/'), expect.anything())) }
+
+  it.each([
+    ['a visitor', null, false],
+    ['a viewer', { id: 9, username: 'v', role: 'viewer' }, false],
+    ['an author who does not own it', { id: 8, username: 'a2', role: 'author' }, false],
+    ['the author who owns it', { id: 7, username: 'ada', role: 'author' }, true],
+    ['an editor', { id: 2, username: 'ed', role: 'editor' }, true],
+  ])('%s %s see them', async (_who, me, visible) => {
+    if (me) signIn(me)
+    renderAt('/articles/1')
+    await screen.findByRole('heading', { name: 'Story 1', level: 1 })
+    if (me) await buttons()
+    await new Promise((r) => setTimeout(r, 50))
+    expect(!!screen.queryByRole('link', { name: 'Edit this piece' })).toBe(visible)
+    expect(!!screen.queryByRole('button', { name: 'Delete' })).toBe(visible)
+  })
+})
+
+describe('my profile', () => {
+  const profile = { username: 'pia', first_name: 'Pia', last_name: '', email: 'pia@example.com', bio: '', phone: '', role: 'viewer', two_factor_enabled: false, avatar_url: null, date_joined: '2026-01-02T00:00:00Z' }
+  const signIn = (patch) => {
+    localStorage.setItem('devblogs.access', 'a'); localStorage.setItem('devblogs.refresh', 'r'); localStorage.setItem('devblogs.username', 'pia')
+    const base = globalThis.fetch.getMockImplementation()
+    globalThis.fetch.mockImplementation(async (url, init) => {
+      const u = String(url)
+      if (u.endsWith('/api/me/')) return json({ id: 3, username: 'pia', role: 'viewer', is_admin: false })
+      if (u.endsWith('/api/profile/')) return patch(init) ?? json(profile)
+      return base(url, init)
+    })
+  }
+
+  it('signed-out visitors are sent to sign in, never to the Django site', async () => {
+    renderAt('/profile')
+    expect(await screen.findByRole('heading', { name: 'Welcome back' })).toBeInTheDocument()
+  })
+
+  it('shows your details and saves changes without leaving the app', async () => {
+    const bodies = []
+    signIn((init) => (init?.method === 'PATCH' ? (bodies.push(JSON.parse(init.body)), json({ ...profile, last_name: 'Lopez' })) : null))
+    renderAt('/profile')
+    expect(await screen.findByDisplayValue('Pia')).toBeInTheDocument()
+    await userEvent.type(screen.getByLabelText('Last name'), 'Lopez')
+    await userEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+    expect(await screen.findByRole('status')).toHaveTextContent('Profile updated')
+    expect(bodies[0]).toMatchObject({ first_name: 'Pia', last_name: 'Lopez', email: 'pia@example.com' })
+  })
+
+  it('shows a server error next to the field', async () => {
+    signIn((init) => (init?.method === 'PATCH' ? json({ email: ['Another account already uses this email.'] }, 400) : null))
+    renderAt('/profile')
+    await userEvent.click(await screen.findByRole('button', { name: 'Save changes' }))
+    expect(await screen.findByText('Another account already uses this email.')).toBeInTheDocument()
+  })
+
+  it('the menu links to the in-app profile page', async () => {
+    signIn(() => null)
+    renderAt('/')
+    await userEvent.click(await screen.findByRole('button', { name: /pia/i }))
+    expect(screen.getByRole('menuitem', { name: 'My profile' })).toHaveAttribute('href', '/profile')
+  })
+})
+
 describe('admin area', () => {
   const asUser = (me) => {
     localStorage.setItem('devblogs.access', 'a'); localStorage.setItem('devblogs.refresh', 'r'); localStorage.setItem('devblogs.username', me.username)

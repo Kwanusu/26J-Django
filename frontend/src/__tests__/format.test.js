@@ -1,4 +1,22 @@
-import { authorName, excerpt, kes, paragraphs, plural, readingMinutes, thumb } from '../lib/format'
+import { authorName, canModifyArticle, excerpt, kes, paragraphs, plural, readingMinutes, thumb } from '../lib/format'
+
+describe('canModifyArticle', () => {
+  const author = { id: 1, user: 7 }
+  it('is false for visitors and viewers', () => {
+    expect(canModifyArticle(null, author)).toBe(false)
+    expect(canModifyArticle({ id: 7, role: 'viewer' }, author)).toBe(false)
+  })
+  it('lets authors change only their own articles', () => {
+    expect(canModifyArticle({ id: 7, role: 'author' }, author)).toBe(true)
+    expect(canModifyArticle({ id: 8, role: 'author' }, author)).toBe(false)
+    expect(canModifyArticle({ id: 8, role: 'author' }, { id: 1, user: null })).toBe(false)
+  })
+  it('lets editors, admins and staff change anything', () => {
+    expect(canModifyArticle({ id: 8, role: 'editor' }, author)).toBe(true)
+    expect(canModifyArticle({ id: 8, role: 'admin', is_admin: true }, author)).toBe(true)
+    expect(canModifyArticle({ id: 8, role: 'viewer', is_staff: true }, author)).toBe(true)
+  })
+})
 
 describe('format helpers', () => {
   it('splits paragraphs on blank lines and drops empties', () => {

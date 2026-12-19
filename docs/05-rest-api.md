@@ -1129,3 +1129,8 @@ The staff-only admin API (`/api/console/...`, admin role required) and `GET /api
 are covered in [13-react-frontend.md](13-react-frontend.md#9-the-admin-dashboard).
 The sign-up endpoint `POST /api/auth/register/` (username, email, password; returns JWTs; rate-limited)
 is described in [13-react-frontend.md](13-react-frontend.md#8b-sign-in-and-sign-up-pages).
+
+### `GET` / `PATCH /api/profile/`
+
+The signed-in user's own profile (needs a JWT). `GET` returns `username`, `first_name`, `last_name`, `email`, `bio`, `phone`, `role`, `two_factor_enabled`, `avatar_url` and `date_joined`. `PATCH` accepts any of `first_name`, `last_name`, `email`, `bio`, `phone`; the email must be valid and not used by another account (`400` with a per-field message otherwise). `role`, `username` and `two_factor_enabled` are read-only here: roles are changed by an administrator.
+
